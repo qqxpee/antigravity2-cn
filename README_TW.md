@@ -138,6 +138,7 @@ node localization_engine.js --tw --brand-title translated
 - **Windows 恢復方式**：
   - **手動恢復**：完全結束軟體，重新按兩下 **`双击安装繁体中文.bat`**。
   - **自動自檢啟動**：使用 `node scripts/ensure_localized.js --fix --launch --tw`（或於 **`启动Antigravity(自动检查汉化).bat`** 內加上 `--tw`）啟動軟體。啟動前會自動檢查 `app.asar` 是否含中文化標記；若已被官方更新覆寫且用戶端未執行，會沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入後再拉起用戶端（若修復失敗會中止啟動並回報錯誤，不會直接啟動英文版；如需切換簡體可傳入 `--sc`）。
+  - **常駐自動修復（推薦長期使用）**：按兩下 **`双击启用自动修复繁体中文.bat`** 啟用背景守護行程。官方更新覆寫 `app.asar` 後會自動補回中文化，即使從工作列、開始功能表或桌面圖示直接開啟也有效，詳見 [進階功能 3](#3-更新後自動補回中文化windows-常駐守護)。
 - **macOS 升級方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下載最新版 DMG 覆寫安裝 `Antigravity.app`，再重新按兩下 **`双击安装繁体中文.command`** 即可。
 
 </details>
@@ -200,6 +201,39 @@ node localization_engine.js --tw --brand-title translated
 ```
 
 > 儲存後，**完全結束 Antigravity** 並重新執行 **`双击安装繁体中文.bat` / `.command`**（或 `./install_linux.sh --tw`）即可生效。
+
+---
+
+### 3. 更新後自動補回中文化（Windows 常駐守護）
+
+官方 `electron-updater` 會在**結束軟體時**靜默安裝新版本並覆寫 `resources/app.asar`。啟動器指令碼只能涵蓋「透過啟動器開啟」的情況；若您習慣從工作列、開始功能表或桌面圖示直接開啟，可啟用常駐守護行程：
+
+| 操作 | 方式 |
+| --- | --- |
+| **啟用** | 按兩下 **`双击启用自动修复繁体中文.bat`** |
+| **停用** | 按兩下 **`双击停用自动修复繁体中文.bat`** |
+| **查看狀態** | `node scripts/autoheal_setup.js --status` |
+
+啟用後：
+
+1. 在 Windows「啟動」資料夾寫入 `Antigravity-CN-AutoHeal.vbs`，登入時以隱藏視窗拉起守護行程，**無需系統管理員權限**。
+2. 守護行程每 2 秒檢查一次 `app.asar`；檔案未變動時只讀取 `stat`，幾乎不佔用資源。
+3. 一旦發現 `app.asar` 被官方更新覆寫，且 **Antigravity 未執行**，立即以 `--no-kill` 重新注入中文化，並沿用上次的簡繁與品牌偏好。
+4. 偵測到官方更新安裝器仍在執行時只等待、不寫入，避免與更新程式爭搶檔案。
+
+記錄檔位於 `%LOCALAPPDATA%\antigravity-cn\autoheal.log`，超過 512KB 自動輪替。
+
+> 安全設計：守護行程**絕不結束任何 Antigravity 行程**，也不會在用戶端執行時改寫 `app.asar`；偵測到用戶端正在執行時會等到它結束後再補回中文化。最壞情況是「更新後第一次開啟仍是英文，結束後自動恢復」，搭配 `启动Antigravity(自动检查汉化).bat` 可完全避免。
+
+命令列用法：
+
+```powershell
+node scripts/autoheal.js --once              # 檢查並修復一次
+node scripts/autoheal.js --once --dry-run    # 只回報將執行的動作，不寫入檔案
+node scripts/autoheal.js --status            # 查看守護行程與中文化狀態
+node scripts/autoheal.js --stop              # 停止守護行程
+node scripts/autoheal_setup.js --install --tw --interval 2   # 自訂參數啟用開機自啟
+```
 
 ---
 

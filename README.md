@@ -141,6 +141,7 @@ node localization_engine.js --brand-title translated
 - **Windows 恢复方式**：
   - **手动恢复**：完全退出软件，重新双击 **`双击安装中文汉化.bat`**。
   - **自动自检启动**：使用 **`启动Antigravity(自动检查汉化).bat`**（底层调用 `node scripts/ensure_localized.js --fix --launch`）启动软件。它会在启动前检查 `app.asar` 是否含汉化标记；若已被官方更新覆盖且客户端未运行，会自动沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入后再拉起客户端（若修复失败会中止启动并报错，不会直接启动英文版；如需显式切换简繁可附加 `--sc` 或 `--tw`）。
+  - **常驻自动修复（推荐长期使用）**：双击 **`双击启用自动修复汉化.bat`** 启用后台守护进程。官方更新覆盖 `app.asar` 后会自动补回汉化，即使从任务栏、开始菜单或桌面图标直接打开也有效，详见 [进阶功能 3](#3-更新后自动补回汉化windows-常驻守护)。
 - **macOS 升级方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下载最新版 DMG 覆盖安装 `Antigravity.app`，再重新双击 **`双击安装中文汉化.command`** 即可。
 
 </details>
@@ -203,6 +204,39 @@ node localization_engine.js --brand-title translated
 ```
 
 > 修改完成后，**完全退出 Antigravity** 并重新运行 **`双击安装中文汉化.bat` / `.command`**（或 `./install_linux.sh`）即可生效。
+
+---
+
+### 3. 更新后自动补回汉化（Windows 常驻守护）
+
+官方 `electron-updater` 会在**退出软件时**静默安装新版本并覆盖 `resources/app.asar`。启动器脚本只能覆盖“通过启动器打开”的场景；如果你习惯从任务栏、开始菜单或桌面图标直接打开，可以启用常驻守护进程：
+
+| 操作 | 方式 |
+| --- | --- |
+| **启用** | 双击 **`双击启用自动修复汉化.bat`**（繁体版：**`双击启用自动修复繁体中文.bat`**） |
+| **停用** | 双击 **`双击停用自动修复汉化.bat`**（繁体版：**`双击停用自动修复繁体中文.bat`**） |
+| **查看状态** | `node scripts/autoheal_setup.js --status` |
+
+启用后：
+
+1. 在 Windows「启动」文件夹写入 `Antigravity-CN-AutoHeal.vbs`，登录时以隐藏窗口拉起守护进程，**无需管理员权限**。
+2. 守护进程每 2 秒检查一次 `app.asar`；文件未变化时只读取 `stat`，几乎不占用资源。
+3. 一旦发现 `app.asar` 被官方更新覆盖，且 **Antigravity 未运行**，立即以 `--no-kill` 重新注入汉化，并沿用上次的简繁与品牌偏好。
+4. 检测到官方更新安装器仍在运行时只等待、不写入，避免与更新程序争抢文件。
+
+日志位于 `%LOCALAPPDATA%\antigravity-cn\autoheal.log`，超过 512KB 自动轮转。
+
+> 安全设计：守护进程**绝不结束任何 Antigravity 进程**，也不会在客户端运行时改写 `app.asar`；检测到客户端正在运行时会等到它退出后再补回汉化。最坏情况是“更新后第一次打开仍是英文，退出后自动恢复”，配合 `启动Antigravity(自动检查汉化).bat` 可完全避免。
+
+命令行用法：
+
+```powershell
+node scripts/autoheal.js --once              # 检查并修复一次
+node scripts/autoheal.js --once --dry-run    # 只报告将要执行的动作，不写入文件
+node scripts/autoheal.js --status            # 查看守护进程与汉化状态
+node scripts/autoheal.js --stop              # 停止守护进程
+node scripts/autoheal_setup.js --install --tw --interval 2   # 自定义参数启用开机自启
+```
 
 ---
 
