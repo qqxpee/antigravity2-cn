@@ -306,5 +306,22 @@
   "Run Zoho Books from Antigravity: invoicing, bills, banking, journals, projects, items, taxes, customization and automation.": "在 Antigravity 中全面掌控 Zoho Books 財務中樞：涵蓋開立發票、應付帳單、銀行對帳、總帳傳票、專案核算、庫存管理、稅務申報、自訂範本與自動化記帳。",
   "Build on Zoho CRM v8: REST API, Deluge functions, ClientScript, widgets, COQL and connections, with live CRM data through your Zoho MCP server.": "圍繞 Zoho CRM v8 展開深度自訂與二次開發：深入支援 REST API、Deluge 商業邏輯、用戶端指令碼 (ClientScript)、前台小工具 (Widgets)、COQL 結構化查詢與自訂連接器，依託 Zoho MCP 即時調取 CRM 業務資料。",
   "Zoho Desk plugin for Antigravity. Review, prioritize, and update Zoho Desk tickets directly from Antigravity through Zoho Desk MCP and includes a Ticket Prioritization Agent for triage and priority updates.": "Antigravity 的 Zoho Desk 服務支援工作台：透過 Zoho Desk MCP 在目前對話中即時查閱、排定等級與流轉客戶工單，並內建工單優先順序代理以實現自動化分級與派發。",
-  "Connect Zoho Projects to Antigravity to turn tasks and issues into working code. Access project context, investigate bugs, and update work items as you develop.": "將 Zoho Projects 專案管理與 Antigravity 深度連動：將需求任務與 Issue 缺陷直接轉換為可用程式碼；在編寫程式碼過程中即時感知專案上下文、定位疑難排解並自動同步工作項目進度。"
+  "Connect Zoho Projects to Antigravity to turn tasks and issues into working code. Access project context, investigate bugs, and update work items as you develop.": "將 Zoho Projects 專案管理與 Antigravity 深度連動：將需求任務與 Issue 缺陷直接轉換為可用程式碼；在編寫程式碼過程中即時感知專案上下文、定位疑難排解並自動同步工作項目進度。",
+  "Arize API Key": "Arize API 金鑰",
+  "API key for Arize AX": "Arize AX 的 API 金鑰",
+  "Environment URL": "環境 URL",
+  "Your Dynatrace environment URL": "您的 Dynatrace 環境 URL",
+  "Platform Token": "平台權杖",
+  "Dynatrace API token": "Dynatrace API 權杖",
+  "Meshy API Key": "Meshy API 金鑰",
+  "API key for Meshy 3D generation": "Meshy 3D 產生的 API 金鑰",
+  "Add env secret": "新增環境金鑰",
+  "Add your API key or configuration to use this plugin.": "請新增您的 API 金鑰或設定以使用此外掛程式。",
+  "Configuration saved.": "設定已儲存。",
+  "Couldn't load plugin configuration.": "無法載入外掛程式設定。",
+  "Disabled by your organization": "已遭您的組織停用",
+  "Plugins are unavailable until your organization's policy loads.": "在您的組織原則載入完成前，外掛程式暫時無法使用。",
+  "Org recommended": "組織推薦",
+  "Org required": "組織必要",
+  "Saved securely. Secret values are hidden after saving.": "已安全儲存。金鑰值在儲存後將會隱藏。"
 }

@@ -306,5 +306,22 @@
   "Run Zoho Books from Antigravity: invoicing, bills, banking, journals, projects, items, taxes, customization and automation.": "在 Antigravity 中全面掌控 Zoho Books 财务中枢：涵盖发票开具、应付账单、银行对账、总账凭证、项目核算、存货管理、税务申报、定制模板与自动化记账。",
   "Build on Zoho CRM v8: REST API, Deluge functions, ClientScript, widgets, COQL and connections, with live CRM data through your Zoho MCP server.": "围绕 Zoho CRM v8 开展深度定制与二次开发：深度支持 REST API、Deluge 业务逻辑、客户端脚本 (ClientScript)、前台微件 (Widgets)、COQL 结构化查询与自定义连接器，依托 Zoho MCP 实时调取 CRM 业务数据。",
   "Zoho Desk plugin for Antigravity. Review, prioritize, and update Zoho Desk tickets directly from Antigravity through Zoho Desk MCP and includes a Ticket Prioritization Agent for triage and priority updates.": "Antigravity 的 Zoho Desk 服务支持工作台：通过 Zoho Desk MCP 在当前会话中即时查阅、定级与流转客户工单，并内嵌工单优先级智能体以实现自动化分诊与派发。",
-  "Connect Zoho Projects to Antigravity to turn tasks and issues into working code. Access project context, investigate bugs, and update work items as you develop.": "将 Zoho Projects 项目管理与 Antigravity 深度联动：将需求任务与缺陷 Issue 直接转化为生产代码；在编码过程中实时感知项目上下文、定位排错并自动同步工作项进度。"
+  "Connect Zoho Projects to Antigravity to turn tasks and issues into working code. Access project context, investigate bugs, and update work items as you develop.": "将 Zoho Projects 项目管理与 Antigravity 深度联动：将需求任务与缺陷 Issue 直接转化为生产代码；在编码过程中实时感知项目上下文、定位排错并自动同步工作项进度。",
+  "Arize API Key": "Arize API 密钥",
+  "API key for Arize AX": "Arize AX 的 API 密钥",
+  "Environment URL": "环境 URL",
+  "Your Dynatrace environment URL": "您的 Dynatrace 环境 URL",
+  "Platform Token": "平台令牌",
+  "Dynatrace API token": "Dynatrace API 令牌",
+  "Meshy API Key": "Meshy API 密钥",
+  "API key for Meshy 3D generation": "Meshy 3D 生成的 API 密钥",
+  "Add env secret": "添加环境密钥",
+  "Add your API key or configuration to use this plugin.": "请添加您的 API 密钥或配置以使用此插件。",
+  "Configuration saved.": "配置已保存。",
+  "Couldn't load plugin configuration.": "无法加载插件配置。",
+  "Disabled by your organization": "已被您的组织禁用",
+  "Plugins are unavailable until your organization's policy loads.": "在您的组织策略加载完成前，插件暂不可用。",
+  "Org recommended": "组织推荐",
+  "Org required": "组织强制",
+  "Saved securely. Secret values are hidden after saving.": "已安全保存。密钥值在保存后将隐藏。"
 }

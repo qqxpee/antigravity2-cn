@@ -1001,6 +1001,17 @@
         return model + (isNow ? ' 现已向 ' : ' 目前已向 ') + audZh + ' 开放';
     }
 
+    const REACTION_LABEL_MAP = {
+        'thumbs up': ['赞', '讚'],
+        'thumbs down': ['踩', '倒讚'],
+        'eyes': ['关注', '關注'],
+        'heart': ['爱心', '愛心']
+    };
+    function translateReactionLabel(raw) {
+        const k = norm(raw).toLowerCase();
+        return Object.prototype.hasOwnProperty.call(REACTION_LABEL_MAP, k) ? REACTION_LABEL_MAP[k][USE_TW ? 1 : 0] : raw;
+    }
+
     const DYNAMIC_RULES = [
         // 列表展开 / 收起明细
         // 省略号跟着原文：「Show 3 more」不补「...」
@@ -1978,6 +1989,100 @@
             const pZh = translateExactOrDynamic(pNorm) || prefix;
             return pZh + (USE_TW ? (' · 已結束，結束碼 ' + code) : (' · 已退出，退出码 ' + code));
         }],
+        // v2.36.0 动态交互模板（回复数、搜索匹配、讨论串、表情回应、附件、动态与凭据管理）
+        [/^(\d+)\s+repl(?:y|ies)$/i, (m, n) => USE_TW ? (n + ' 則回覆') : (n + ' 条回复')],
+        [/^(\d+\+?)\s+match(?:es)?$/i, (m, n) => USE_TW ? (n + ' 個相符項目') : (n + ' 个匹配项')],
+        [/^Scroll to Bottom\s*\((\d+)\s+unread\)$/i, (m, n) => USE_TW ? ('捲動至底部 (' + n + ' 則未讀)') : ('滚动到底部 (' + n + ' 条未读)')],
+        [/^Sort and filter conversations\s*\((\d+)\s+active\)$/i, (m, n) => USE_TW ? ('排序和篩選對話 (' + n + ' 個已啟用)') : ('排序和筛选会话 (' + n + ' 个已启用)')],
+        [/^Reply in thread to\s+(.+)$/i, (m, who) => (USE_TW ? '在討論串中回覆 ' : '在讨论串中回复 ') + who],
+        [/^Copied link to\s+(.+)$/i, (m, target) => USE_TW ? ('已複製 ' + target + ' 的連結') : ('已复制 ' + target + ' 的链接')],
+        [/^Copy link to\s+(.+)$/i, (m, target) => USE_TW ? ('複製 ' + target + ' 的連結') : ('复制 ' + target + ' 的链接')],
+        [/^Open thread:\s*(.+)$/i, (m, title) => (USE_TW ? '開啟討論串：' : '打开讨论串：') + title],
+        [/^Open thread\s+(.+)$/i, (m, title) => (USE_TW ? '開啟討論串 ' : '打开讨论串 ') + title],
+        [/^Thread:\s*(.+)$/i, (m, title) => (USE_TW ? '討論串：' : '讨论串：') + title],
+        [/^(Thread|Topic)\s+([A-Za-z0-9_-]{4,})$/i, (m, kind, id) => (/^thread$/i.test(kind) ? (USE_TW ? '討論串 ' : '讨论串 ') : (USE_TW ? '主題 ' : '主题 ')) + id],
+        [/^(.+?)\s+\((\d+)\),\s*click to remove your reaction$/i, (m, r, n) => translateReactionLabel(r) + ' (' + n + (USE_TW ? ')，按一下以移除您的回應' : ')，点击移除您的回应')],
+        [/^Remove\s+(.+?)\s+reaction$/i, (m, r) => (USE_TW ? '移除 ' : '移除 ') + translateReactionLabel(r) + (USE_TW ? ' 回應' : ' 回应')],
+        [/^You reacted with\s+(.+)$/i, (m, r) => (USE_TW ? '您已回應 ' : '您回应了 ') + translateReactionLabel(r)],
+        [/^(.+?)\s+reacted with\s+(.+)$/i, (m, who, r) => who + (USE_TW ? ' 已回應 ' : ' 回应了 ') + translateReactionLabel(r)],
+        [/^Preview\s+(.+)$/i, (m, item) => /^unavailable\b/i.test(item.trim()) ? m : ((USE_TW ? '預覽 ' : '预览 ') + item)],
+        [/^Adding\.\.\.\s*(.+)$/i, (m, item) => (USE_TW ? '正在新增 ' : '正在添加 ') + item],
+        [/^Added\s+(.+?)\s+and installed\s+(.+?)\.?$/i, (m, a, b) => USE_TW ? ('已新增 ' + a + ' 並安裝 ' + b + '。') : ('已添加 ' + a + ' 并安装 ' + b + '。')],
+        [/^Added\s+(.+)$/i, (m, item) => (USE_TW ? '已新增 ' : '已添加 ') + item],
+        [/^Retry uploading\s+(.+)$/i, (m, item) => (USE_TW ? '重試上傳 ' : '重试上传 ') + item],
+        [/^Upload failed for\s+(.+)$/i, (m, item) => item + (USE_TW ? ' 上傳失敗' : ' 上传失败')],
+        [/^Upload error:\s*(.+)$/i, (m, err) => (USE_TW ? '上傳錯誤：' : '上传错误：') + err],
+        [/^Attachment error:\s*(.+)$/i, (m, err) => (USE_TW ? '附件錯誤：' : '附件错误：') + err],
+        [/^Uploading\s+(.+?)(\.\.\.|…)?$/i, (m, item, ell) => (USE_TW ? '正在上傳 ' : '正在上传 ') + item + (ell || '')],
+        [/^View\s+(.+?)\s+full screen$/i, (m, item) => (USE_TW ? '全螢幕檢視 ' : '全屏查看 ') + item],
+        [/^Screenshot for\s+(.+)$/i, (m, target) => target + (USE_TW ? ' 的螢幕截圖' : ' 的截图')],
+        [/^Details for\s+(.+)$/i, (m, target) => target + (USE_TW ? ' 的詳細資訊' : ' 的详情')],
+        [/^Maximum\s+(\d+)\s+attachments reached$/i, (m, n) => USE_TW ? ('已達到附件數量上限 (' + n + ' 個)') : ('已达到最大附件数量限制 (' + n + ' 个)')],
+        [/^Permission:\s*(.+)$/i, (m, p) => (USE_TW ? '權限：' : '权限：') + p],
+        [/^Looks good on\s+(.+?)\s+[—–-]\s+go ahead and proceed\.?$/i, (m, item) => item + (USE_TW ? ' 看起來不錯 — 請繼續執行。' : ' 看起来不错 — 请继续执行。')],
+        [/^Running\s+[“"](.+?)[”"]\s+now$/i, (m, name) => USE_TW ? ('正在立即執行「' + name + '」') : ('正在立即运行“' + name + '”')],
+        [/^Run failed:\s*(.+)$/i, (m, err) => (USE_TW ? '執行失敗：' : '运行失败：') + err],
+        [/^Automation error:\s*(.+)$/i, (m, err) => (USE_TW ? '自動化錯誤：' : '自动化错误：') + err],
+        [/^Environment paused\.\s*Click to resume it and load the\s+(.+?)\.?$/i, (m, target) => USE_TW ? ('環境已暫停。按一下以恢復並載入 ' + target + '。') : ('环境已暂停。点击恢复以加载 ' + target + '。')],
+        [/^Hid\s+(.+?)\s+from sidebar$/i, (m, name) => (USE_TW ? '已從側邊欄隱藏 ' : '已从侧边栏隐藏 ') + name],
+        [/^Show in Sidebar\s*\((\d+)\/(\d+)\)$/i, (m, a, b) => USE_TW ? ('在側邊欄中顯示 (' + a + '/' + b + ')') : ('在侧边栏中显示 (' + a + '/' + b + ')')],
+        [/^(.+?)\s+waiting on you$/i, (m, name) => name + (USE_TW ? ' 等待您處理' : ' 等待您处理')],
+        [/^(.+?)\s+needing your input$/i, (m, name) => name + (USE_TW ? ' 需要您的輸入' : ' 需要您的输入')],
+        [/^(.+?)\s+[—–-]\s+restore split view$/i, (m, label) => {
+            const lNorm = norm(label);
+            const lZh = lNorm === 'Canceling' ? '正在取消'
+                : lNorm === 'Unread' ? (USE_TW ? '未讀' : '未读')
+                : (!/restore split view$/i.test(lNorm) && translateExactOrDynamic(lNorm)) || label;
+            return lZh + (USE_TW ? ' — 恢復分割檢視' : ' — 恢复拆分视图');
+        }],
+        [/^(\d+)\s+agents?\s+working quietly in the background\.\s*Anything that needs your input will show up here\.?$/i, (m, n) => USE_TW ? (n + ' 個代理正在背景靜默執行。任何需要您輸入的事項都會顯示於此。') : (n + ' 个智能体正在后台静默运行。需要您输入的任何事项都会显示在这里。')],
+        [/^(.+?)\s+\(Disabled\)$/i, (m, name) => name + (USE_TW ? '（已停用）' : '（已禁用）')],
+        [/^(.+?)\s+\(Remote\)$/i, (m, name) => name + (USE_TW ? '（遠端）' : '（远程）')],
+        [/^(.+?)\s+\(experimental\)$/i, (m, name) => name + (USE_TW ? '（實驗性）' : '（实验性）')],
+        [/^Plugin:\s*(.+)$/i, (m, name) => (USE_TW ? '外掛程式：' : '插件：') + name],
+        [/^Project:\s*(.+)$/i, (m, name) => (USE_TW ? '專案：' : '项目：') + name],
+        [/^Retry loading\s+(.+?)\s+configuration$/i, (m, name) => USE_TW ? ('重試載入 ' + name + ' 設定') : ('重试加载 ' + name + ' 配置')],
+        [/^Couldn't load plugin configuration:\s*(.+)$/i, (m, err) => (USE_TW ? '無法載入外掛程式設定：' : '无法加载插件配置：') + err],
+        [/^Configure\s+(.+?),\s*values missing$/i, (m, name) => USE_TW ? ('設定 ' + name + '（缺少值）') : ('配置 ' + name + '（缺少必需值）')],
+        [/^Replace environment variable:\s*(.+)$/i, (m, name) => (USE_TW ? '取代環境變數：' : '替换环境变量：') + name],
+        [/^Replace secret:\s*(.+)$/i, (m, name) => (USE_TW ? '取代金鑰：' : '替换密钥：') + name],
+        [/^Add\s+(environment variable|network secret):\s*(.+)$/i, (m, kind, name) => (/^environment/i.test(kind) ? (USE_TW ? '新增環境變數：' : '添加环境变量：') : (USE_TW ? '新增網路金鑰：' : '添加网络密钥：')) + name],
+        [/^(Cookie name|Query param)\s+is required\.$/i, (m, field) => /^cookie/i.test(field) ? (USE_TW ? '必須填寫 Cookie 名稱。' : '必须填写 Cookie 名称。') : (USE_TW ? '必須填寫查詢參數。' : '必须填写查询参数。')],
+        [/^Please fill in all required fields:\s*(.+)$/i, (m, fields) => (USE_TW ? '請填寫所有必填欄位：' : '请填写所有必填字段：') + fields],
+        [/^Failed to save configuration:\s*(.+)$/i, (m, err) => (USE_TW ? '儲存設定失敗：' : '保存配置失败：') + err],
+        [/^Environment variable\s+"(.+?)"\s+is reserved by the system and cannot be used\.\s*Choose a different\s+(key|name)\.?$/i, (m, name, field) => {
+            const fZh = /^key$/i.test(field) ? (USE_TW ? '鍵' : '键') : (USE_TW ? '名稱' : '名称');
+            return USE_TW ? ('環境變數「' + name + '」為系統保留名稱，無法使用。請選擇其他' + fZh + '。') : ('环境变量“' + name + '”为系统保留名称，无法使用。请选择其他' + fZh + '。');
+        }],
+        [/^Environment variable\s+"(.+?)"\s+is already used by\s+(.+?)\s+in this scope\.\s*Choose a different\s+(key|name)\s+or\s+(delete|replace|update)\s+the existing credential\.?$/i, (m, name, owner, field, act) => {
+            const ownerZh = owner.replace(/^an Environment Variable/i, USE_TW ? '環境變數' : '环境变量')
+                .replace(/^a Network Secret/i, USE_TW ? '網路金鑰' : '网络密钥')
+                .replace(/^another credential$/i, USE_TW ? '其他憑證' : '其他凭据');
+            const fZh = /^key$/i.test(field) ? (USE_TW ? '鍵' : '键') : (USE_TW ? '名稱' : '名称');
+            const aZh = /^delete$/i.test(act) ? (USE_TW ? '刪除' : '删除') : (/^replace$/i.test(act) ? (USE_TW ? '取代' : '替换') : '更新');
+            return USE_TW
+                ? ('環境變數「' + name + '」在此範圍內已被 ' + ownerZh + ' 使用。請選擇其他' + fZh + '或' + aZh + '現有憑證。')
+                : ('环境变量“' + name + '”在此范围内已被 ' + ownerZh + ' 使用。请选择其他' + fZh + '或' + aZh + '现有凭据。');
+        }],
+        [/^Compare responses from\s+(\d+)\s+models side-by-side to find the best result\.?$/i, (m, n) => USE_TW ? ('並排比較來自 ' + n + ' 個模型的回覆，以找出最佳結果。') : ('并排比较来自 ' + n + ' 个模型的回复，以找到最佳结果。')],
+        [/^Conflicts with\s+"(.+?)"\s*\(press Enter to replace\)$/i, (m, name) => USE_TW ? ('與「' + name + '」衝突（按 Enter 取代）') : ('与“' + name + '”冲突（按 Enter 替换）')],
+        [/^Conflicts with\s+"(.+?)"\s*\((.+?)\)$/i, (m, name, reason) => USE_TW ? ('與「' + name + '」衝突（' + reason + '）') : ('与“' + name + '”冲突（' + reason + '）')],
+        [/^Conflicts with\s+"(.+?)"$/i, (m, name) => USE_TW ? ('與「' + name + '」衝突') : ('与“' + name + '”冲突')],
+        [/^Conflict:\s*also assigned to\s+(.+)$/i, (m, name) => (USE_TW ? '衝突：同時指派給 ' : '冲突：同时分配给 ') + name],
+        [/^(.+?)\s+[—–-]\s+(Inserts|Toggles):\s*(.+)$/, (m, desc, kind, code) => desc + ' — ' + (/^Inserts$/i.test(kind) ? (USE_TW ? '插入：' : '插入：') : (USE_TW ? '切換：' : '切换：')) + code],
+        [/^You have\s+(\d+)\s+conversations in progress\.\s*Updating will cancel them and you'll need to manually restart them\.?$/i, (m, n) => USE_TW ? ('您有 ' + n + ' 個對話正在進行中。更新將會取消這些對話，之後需要您手動重新啟動。') : ('您有 ' + n + ' 个会话正在进行中。更新将会取消这些会话，之后需要您手动重新启动。')],
+        [/^You have\s+(\d+)\s+conversations in progress\.\s*Updating will interrupt them,\s*and they will automatically resume once the update completes\.?$/i, (m, n) => USE_TW ? ('您有 ' + n + ' 個對話正在進行中。更新將會中斷這些對話，並在更新完成後自動恢復。') : ('您有 ' + n + ' 个会话正在进行中。更新将会中断这些会话，并在更新完成后自动恢复。')],
+        [/^Reset\s*\((\d+)\s+cleared\)$/i, (m, n) => USE_TW ? ('重設 (' + n + ' 已清除)') : ('重置 (' + n + ' 已清除)')],
+        [/^Show all\s*\((\d+)\)$/i, (m, n) => USE_TW ? ('顯示全部 (' + n + ')') : ('显示全部 (' + n + ')')],
+        [/^Restore\s+(\d+)\s+cleared$/i, (m, n) => USE_TW ? ('復原 ' + n + ' 項已清除') : ('恢复 ' + n + ' 条已清除')],
+        [/^Hide non-admin\s*\((\d+)\)$/i, (m, n) => USE_TW ? ('隱藏非管理員 (' + n + ')') : ('隐藏非管理员 (' + n + ')')],
+        [/^Show all\s*\((\d+)\s+hidden\)$/i, (m, n) => USE_TW ? ('顯示全部 (' + n + ' 已隱藏)') : ('显示全部 (' + n + ' 已隐藏)')],
+        [/^Forked from\s+(.+)$/i, (m, title) => '分支自 ' + title],
+        [/^No settings match\s+[“"](.+?)[”"]$/i, (m, q) => USE_TW ? ('沒有符合「' + q + '」的設定') : ('没有匹配“' + q + '”的设置')],
+        [/^No messages matching\s+[“"](.+?)[”"]\s+in loaded messages\.?$/i, (m, q) => USE_TW ? ('找不到符合「' + q + '」的訊息（僅限已載入訊息）。') : ('没有匹配“' + q + '”的消息（仅限已加载消息）。')],
+        [/^Searching\s+(\d+)\s+loaded messages?\s*[—–-]\s*older history available$/i, (m, n) => USE_TW ? ('正在搜尋 ' + n + ' 則已載入的訊息 — 有更早的歷史記錄可用') : ('正在搜索 ' + n + ' 条已加载的消息 — 有更早的历史记录可用')],
+        [/^(\d+)\s+Attached$/, (m, n) => USE_TW ? (n + ' 項已附加') : (n + ' 项已附加')],
+
         [/^(Running|Ran|Searching|Searched|Analyzing|Analyzed|Reading|Editing|Edited|Writing|Wrote|Creating|Created|Deleting|Deleted|Viewing|Listing|Listed|Checking|Checked|Calling|Called|Invoking|Invoked|Executing|Executed|Fetching|Fetched|Updating|Updated|Waiting for)\s+(.+)$/, (m, verb, rest) => {
             const restTrim = rest.trim();
             if (!restTrim || restTrim.length > 100 || /[.!?。！？]$/.test(restTrim)) return m;
@@ -2464,6 +2569,114 @@
         if (valNorm === 'If that machine is a cloudtop, reach it via') {
             return USE_TW ? '如果該機器是 Cloudtop，請透過以下方式連線：' : '如果该机器是 Cloudtop，请通过以下方式访问：';
         }
+        // v2.36.0 新增分段 JSX 与上下文限定词（Feeds、Credentials、搜索与会话回复）
+        if (valNorm === 'Feeds' && (p.closest?.('[data-testid="feeds-button"]') || p.tagName === 'H1' || p.closest?.('[role="tooltip"], [data-testid="settings-search-results"]'))) {
+            return USE_TW ? '動態' : '动态';
+        }
+        if (valNorm === 'Credentials' && (p.tagName === 'H1' || p.tagName === 'H2' || p.closest?.('[data-testid="settings-search-results"]'))) {
+            return USE_TW ? '憑證' : '凭据';
+        }
+        const hoverCard = p.closest?.('div')?.parentElement;
+        const inHoverCard = !!hoverCard && hoverCard !== document.body && hoverCard !== document.documentElement
+            && hoverCard.children.length <= 8
+            && !!hoverCard.querySelector?.(':scope > * [data-testid="conversation-hover-card-kind"], :scope > [data-testid="conversation-hover-card-kind"]');
+        if (valNorm === 'Canceling' && (p.closest?.('[data-testid^="floating-composer-status-"], [data-testid="aux-pane-floating-composer-status"], [data-floating-composer-status="true"], [data-testid^="conversation-row-"], [data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"], [role="status"]') || inHoverCard)) {
+            return '正在取消';
+        }
+        if (valNorm === 'Unread' && (p.closest?.('[data-testid^="floating-composer-status-"], [data-testid="aux-pane-floating-composer-status"], [data-floating-composer-status="true"], [data-testid^="conversation-row-"], [data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"], nav, aside') || inHoverCard)) {
+            return USE_TW ? '未讀' : '未读';
+        }
+        if (valNorm === 'Stalled' && p.closest?.('[data-testid^="conversation-row-"], [data-testid^="sidebar-agent-row-"], nav, aside')) {
+            return USE_TW ? '已停滯' : '已停滞';
+        }
+        if (valNorm === 'Non-admin' && p.closest?.('[data-testid="sidebar-agents-show-item"]')) {
+            return USE_TW ? '非管理員' : '非管理员';
+        }
+        if (valNorm === 'Enabling...' && (p.tagName === 'BUTTON' || p.closest?.('button, [data-testid="mcp-config-confirm"]'))) {
+            return USE_TW ? '正在啟用...' : '正在启用...';
+        }
+        if (valNorm === 'Added' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '已新增' : '已添加';
+        }
+        const attachBadge = p.closest?.('[data-testid^="aux-pane-floating-composer"]');
+        if (valNorm === 'Attached' && attachBadge && /^\d+\s+Attached$/i.test(norm(attachBadge.textContent || ''))) {
+            return USE_TW ? ' 項已附加' : ' 项已附加';
+        }
+        if (/^(.+?)\s+\(You\)$/i.test(valNorm) && p.closest?.('[data-session-message-id], [data-testid="session-ref-hover-messages"]')) {
+            return valNorm.replace(/\s+\(You\)$/i, '（您）');
+        }
+        if (valNorm === '.' && (pText.includes('Scan the code to open this device in Remote Control') || pText.includes('在远程控制中打开此设备') || pText.includes('在遠端控制中開啟此裝置'))) {
+            return '。';
+        }
+        if (p.closest?.('[data-testid="credential-modal"], [data-testid^="credential-row-"], [data-testid="delete-credential-modal"], [data-testid="credential-location-select"]')) {
+            const credScoped = {
+                'Type': ['类型', '類型'],
+                'Key': ['键', '鍵'],
+                'Value': ['值', '值'],
+                'Replace': ['替换', '取代'],
+                'Env var': ['环境变量', '環境變數'],
+                'Query': ['查询参数', '查詢參數'],
+                'Header': ['请求头', '標頭']
+            };
+            if (Object.prototype.hasOwnProperty.call(credScoped, valNorm)) return credScoped[valNorm][USE_TW ? 1 : 0];
+            if (p.closest?.('[data-testid="delete-credential-modal"]') && valNorm === '?') {
+                return USE_TW ? '嗎？' : '吗？';
+            }
+        }
+        if (p.closest?.('[data-testid^="feeds-"], [data-testid="feed"], [data-testid^="feed-"]') || p.parentElement?.querySelector?.('[data-testid="feed-details-expand"]')) {
+            const feedScoped = {
+                'Deliverable': ['交付物', '交付項目'],
+                'Working...': ['正在运行...', '執行中...'],
+                'Earlier': ['更早', '較早'],
+                'Inspect': ['检查', '檢查'],
+                'Respond': ['回复', '回覆'],
+                'Link': ['链接', '連結']
+            };
+            if (Object.prototype.hasOwnProperty.call(feedScoped, valNorm)) return feedScoped[valNorm][USE_TW ? 1 : 0];
+        }
+        const prevSecH3 = p.tagName === 'P' && p.previousElementSibling && p.previousElementSibling.tagName === 'H3'
+            ? norm(p.previousElementSibling.textContent || '') : '';
+        if (prevSecH3 === 'Subagent worker' || prevSecH3 === '子代理工作器' || prevSecH3 === '子代理工作者' ||
+            (p.parentElement?.tagName === 'P' && /^(?:Subagent worker|子代理工作器|子代理工作者)$/.test(norm(p.parentElement.previousElementSibling?.textContent || '')))) {
+            if (valNorm === 'Worker spawned from') return USE_TW ? '工作者衍生自 ' : '工作器派生自 ';
+            if (valNorm === 'Worker') return USE_TW ? '工作者' : '工作器';
+            if (valNorm === 'spawned from') return USE_TW ? ' 衍生自' : ' 派生自';
+            if (valNorm === '.') return '。';
+        }
+        if (/^(?:Reset|重置|重設)\s*\(\d+\s+(?:cleared|已清除)\)$/i.test(pText.trim())) {
+            if (valNorm === 'Reset (') return USE_TW ? '重設 (' : '重置 (';
+            if (valNorm === 'cleared)') return (originalVal.startsWith(' ') ? ' ' : '') + '已清除)';
+        }
+        if (valNorm === 'Show all (' && /^(?:Show all|显示全部|顯示全部)\s*\(\d+\)$/i.test(pText.trim())) {
+            return USE_TW ? '顯示全部 (' : '显示全部 (';
+        }
+        if (/^(?:Restore|恢复|復原)\s+\d+\s+(?:cleared|条已清除|項已清除)$/i.test(pText.trim()) && valNorm === 'cleared') {
+            return USE_TW ? ' 項已清除' : ' 条已清除';
+        }
+        if (valNorm === 'Hide non-admin (' && p.getAttribute?.('data-testid') === 'agents-hide-non-admin-btn') {
+            return USE_TW ? '隱藏非管理員 (' : '隐藏非管理员 (';
+        }
+        if (p.getAttribute?.('data-testid') === 'agents-show-all-btn') {
+            if (valNorm === 'Show all (') return USE_TW ? '顯示全部 (' : '显示全部 (';
+            if (valNorm === 'hidden)') return USE_TW ? ' 已隱藏)' : ' 已隐藏)';
+        }
+        if (p.getAttribute?.('data-testid') === 'settings-search-empty') {
+            if (/^No settings match\s*[“"]$/i.test(valNorm)) return USE_TW ? '沒有符合「' : '没有匹配“';
+            if (originalVal === '\u201d' || originalVal === '"') return USE_TW ? '」的設定' : '”的设置';
+        }
+        if (p.getAttribute?.('data-testid') === 'agent-remote-session-search-empty') {
+            if (/^No messages matching\s*[“"]$/i.test(valNorm)) return USE_TW ? '找不到符合「' : '没有匹配“';
+            if (originalVal === '\u201d' || originalVal === '"') return USE_TW ? '」的訊息' : '”的消息';
+            if (valNorm === 'in loaded messages.') return USE_TW ? '（僅限已載入訊息）。' : '（仅限已加载消息）。';
+            if (valNorm === '.') return '。';
+        }
+        if (p.closest?.('[data-testid="agent-remote-session-search-older-banner"]')) {
+            if (valNorm === 'loaded') return USE_TW ? ' 則已載入的' : ' 条已加载的';
+            if (valNorm === 'message' || valNorm === 'messages') return USE_TW ? '訊息' : '消息';
+            if (/^loaded\s+messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' 則已載入的訊息 — 有更早的歷史記錄可用' : ' 条已加载的消息 — 有更早的历史记录可用';
+            if (/^messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? '訊息 — 有更早的歷史記錄可用' : '消息 — 有更早的历史记录可用';
+            if (/^[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' — 有更早的歷史記錄可用' : ' — 有更早的历史记录可用';
+        }
         return null;
     }
 
@@ -2483,7 +2696,15 @@
         'Eye': ['眼睛', '眼睛'],
         'Flask': ['烧瓶', '燒瓶'],
         'Radar': ['雷达', '雷達'],
-        'Bot': ['机器人', '機器人']
+        'Bot': ['机器人', '機器人'],
+        'Alert': ['提醒', '提醒'],
+        'Diff': ['差异', '差異'],
+        'Rocket': ['火箭', '火箭'],
+        'Bug': ['缺陷', '臭蟲'],
+        'Idea': ['灵感', '靈感'],
+        'Bolt': ['闪电', '閃電'],
+        'Package': ['软件包', '套件'],
+        'Document': ['文档', '文件']
     };
     const COORDINATOR_COLOR_LABELS = {
         'Blue': ['蓝色', '藍色'],
@@ -2707,6 +2928,13 @@
                         newAttr = COORDINATOR_ICON_LABELS[t][USE_TW ? 1 : 0];
                     } else if (testId.startsWith('coordinator-color-option-') && Object.prototype.hasOwnProperty.call(COORDINATOR_COLOR_LABELS, t)) {
                         newAttr = COORDINATOR_COLOR_LABELS[t][USE_TW ? 1 : 0];
+                    } else if (testId === 'chat-composer-attachment-remove' && /^Remove\s+(.+)$/i.test(t)) {
+                        newAttr = '移除 ' + t.replace(/^Remove\s+/i, '');
+                    } else if (testId.startsWith('credential-rotate-')) {
+                        if (/^Configure\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '設定 ' : '配置 ') + t.replace(/^Configure\s+/i, '');
+                        else if (/^Replace\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '取代 ' : '替换 ') + t.replace(/^Replace\s+/i, '');
+                    } else if (testId.startsWith('credential-delete-') && /^Delete\s+(.+)$/i.test(t)) {
+                        newAttr = (USE_TW ? '刪除 ' : '删除 ') + t.replace(/^Delete\s+/i, '');
                     }
                 }
                 if (!newAttr) {
@@ -3278,13 +3506,23 @@
                     ? SCOPED_SWARM_MAP[valNorm][USE_TW ? 1 : 0]
                     : null;
                 let scopedFilesChangedHit = null;
-                if (scopedSwarmHit === null && /^files?\s+changed$/i.test(valNorm) && node.parentElement) {
+                if (scopedSwarmHit === null && node.parentElement) {
                     const p = node.parentElement;
                     const pText = dfsParentTexts.get(p) || originalParentTexts.get(p) || p.textContent || '';
-                    const gp = p.parentElement && typeof document !== 'undefined' && p.parentElement !== document.body && p.parentElement !== document.documentElement ? p.parentElement : null;
-                    const gpText = gp ? (dfsParentTexts.get(gp) || originalParentTexts.get(gp) || gp.textContent || '') : '';
-                    if (/^\d+\s*files?\s+changed\b/i.test(pText.trim()) || (gpText.length < 120 && /^\d+\s*files?\s+changed\b/i.test(gpText.trim()))) {
-                        scopedFilesChangedHit = (originalVal.startsWith(' ') ? ' ' : '') + (USE_TW ? '個檔案已變更' : '个文件已更改');
+                    if (/^files?\s+changed$/i.test(valNorm)) {
+                        const gp = p.parentElement && typeof document !== 'undefined' && p.parentElement !== document.body && p.parentElement !== document.documentElement ? p.parentElement : null;
+                        const gpText = gp ? (dfsParentTexts.get(gp) || originalParentTexts.get(gp) || gp.textContent || '') : '';
+                        if (/^\d+\s*files?\s+changed\b/i.test(pText.trim()) || (gpText.length < 120 && /^\d+\s*files?\s+changed\b/i.test(gpText.trim()))) {
+                            scopedFilesChangedHit = (originalVal.startsWith(' ') ? ' ' : '') + (USE_TW ? '個檔案已變更' : '个文件已更改');
+                        }
+                    } else if (valNorm === 'Searching' && p.closest?.('[data-testid="agent-remote-session-search-older-banner"]')) {
+                        scopedFilesChangedHit = USE_TW ? '正在搜尋 ' : '正在搜索 ';
+                    } else if (valNorm === 'Restore' && /^(?:Restore|恢复|復原)\s+\d+\s+(?:cleared|条已清除|項已清除)$/i.test(pText.trim())) {
+                        scopedFilesChangedHit = USE_TW ? '復原 ' : '恢复 ';
+                    } else if (/^Comments?$/i.test(valNorm) && p.closest?.('[data-testid="aux-pane-floating-composer-comment-badge"]')) {
+                        scopedFilesChangedHit = USE_TW ? ' 則評論' : ' 条评论';
+                    } else if (/^\d+\s+Comments?$/i.test(valNorm) && p.closest?.('[data-testid="aux-pane-floating-composer-comment-badge"]')) {
+                        scopedFilesChangedHit = valNorm.replace(/^(\d+)\s+Comments?$/i, (_, n) => USE_TW ? (n + ' 則評論') : (n + ' 条评论'));
                     }
                 }
                 const commonTrans = scopedSwarmHit !== null

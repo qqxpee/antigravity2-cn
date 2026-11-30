@@ -35,5 +35,15 @@
   "When enabled, this agent will be able to access past conversations to inform its responses.": "啟用後，此代理將能存取過去的對話記錄，以作為其回應的參考依據。",
   "Coordinator instructions": "協調器指令",
   "Summarizing call…": "正在摘要通話…",
-  "Coordinators": "協調器"
+  "Coordinators": "協調器",
+  "Agents Options": "代理選項",
+  "New Personal Agent": "新增個人代理",
+  "New Team Agent": "新增團隊代理",
+  "Hide from Sidebar": "從側邊欄隱藏",
+  "Filter agents...": "篩選代理...",
+  "Search by name or identity...": "依名稱或身分搜尋...",
+  "Subagent worker": "子代理工作者",
+  "Subagent cleared": "已清除子代理",
+  "Subagent is blocked and needs your decision.": "子代理已受阻，需要您做出決定。",
+  "Subagent stopped with an error before finishing.": "子代理在完成前因錯誤而停止。"
 }

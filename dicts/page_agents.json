@@ -35,5 +35,15 @@
   "When enabled, this agent will be able to access past conversations to inform its responses.": "启用后，此智能体将能够访问过去的对话记录，以为其响应提供参考。",
   "Coordinator instructions": "协调器指令",
   "Summarizing call…": "正在总结通话…",
-  "Coordinators": "协调器"
+  "Coordinators": "协调器",
+  "Agents Options": "智能体选项",
+  "New Personal Agent": "新建个人智能体",
+  "New Team Agent": "新建团队智能体",
+  "Hide from Sidebar": "从侧边栏隐藏",
+  "Filter agents...": "筛选智能体...",
+  "Search by name or identity...": "按名称或身份搜索...",
+  "Subagent worker": "子代理工作器",
+  "Subagent cleared": "已清除子代理",
+  "Subagent is blocked and needs your decision.": "子代理已阻塞，需要您做出决定。",
+  "Subagent stopped with an error before finishing.": "子代理在完成前因错误停止。"
 }
