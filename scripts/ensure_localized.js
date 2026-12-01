@@ -484,7 +484,7 @@ function getAsarStatKey(asarPath, fsMod = fs) {
 function hasUpdaterProcessRunning(installerPath, execFileSyncFn = child_process.execFileSync) {
     const targets = new Set(['installer.exe', 'uninstall antigravity.exe', 'elevate.exe']);
     if (installerPath) {
-        const base = path.basename(String(installerPath)).toLowerCase();
+        const base = path.win32.basename(String(installerPath)).toLowerCase();
         if (base) targets.add(base);
     }
     try {
