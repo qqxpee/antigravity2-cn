@@ -1233,3 +1233,24 @@ test('patchMenuJs translates Unicode ellipsis, Reload, Speech, Fullscreen and Wi
     assert.equal(tw[6].label, '進入全螢幕');
     assert.equal(tw[7].label, '表情符號與符號');
 });
+
+test('patchPreloadJs is idempotent on re-injection and preserves trailing third-party code after signatureEnd', () => {
+    const startSig = '// --- ANTIGRAVITY CHINESE LOCALIZATION START ---';
+    const endSig = '// --- ANTIGRAVITY CHINESE LOCALIZATION END ---';
+    const payloadV1 = `${startSig}\n(() => { globalThis.__v = 1; })();\n${endSig}`;
+    const payloadV2 = `${startSig}\n(() => { globalThis.__v = 2; })();\n${endSig}`;
+
+    const orig = 'const electron = require("electron");\nconsole.log("init");';
+    const once = patchPreloadJs(orig, payloadV1, startSig, endSig);
+    const twice = patchPreloadJs(once, payloadV1, startSig, endSig);
+    assert.equal(twice, once, 'Re-injecting the same payload must be strictly idempotent');
+    assert.equal(twice.split(startSig).length - 1, 1);
+
+    const withThirdPartyTail = `${once}\n// Third-party preload appendix\nelectron.contextBridge.exposeInMainWorld("thirdPartyAPI", {});`;
+    const upgraded = patchPreloadJs(withThirdPartyTail, payloadV2, startSig, endSig);
+    assert.equal(upgraded.split(startSig).length - 1, 1, 'Upgraded preload must contain exactly one localization block');
+    assert.ok(upgraded.includes('__v = 2'), 'Upgraded preload must contain new payload');
+    assert.equal(upgraded.includes('__v = 1'), false, 'Old payload must be removed');
+    assert.ok(upgraded.includes('thirdPartyAPI'), 'Trailing third-party code after signatureEnd must be preserved');
+    assert.doesNotThrow(() => new vm.Script(upgraded, { filename: 'preload-upgraded.js' }));
+});
