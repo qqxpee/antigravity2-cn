@@ -206,6 +206,7 @@ if (USE_TW) {
         "[修改] 加载页汉化注入成功！": "[修改] 載入頁漢化注入成功！",
         "[修改] 正在向 updater.js 注入更新弹窗汉化...": "[修改] 正在向 updater.js 注入更新彈出視窗漢化...",
         "[修改] 更新弹窗汉化注入成功！": "[修改] 更新彈出視窗漢化注入成功！",
+        "[修改] 已向 updater.js 注入更新后按需自动恢复汉化钩子！": "[修改] 已向 updater.js 注入更新後按需自動恢復漢化掛鉤！",
         "[修改] 正在向 utils.js 注入伴生面板 (Sidecar) 汉化钩子...": "[修改] 正在向 utils.js 注入伴生面板 (Sidecar) 漢化掛鉤...",
         "[修改] 伴生面板 (Sidecar) 汉化钩子注入成功！": "[修改] 伴生面板 (Sidecar) 漢化掛鉤注入成功！",
         "[警告] 未能在 utils.js 中找到 Sidecar 钩子插入点。": "[警告] 未能在 utils.js 中找到 Sidecar 掛鉤插入點。",
@@ -996,7 +997,7 @@ function install20(resourcesDir, noKill = false) {
             ['dist/menu.js', content => patchMenuJs(content, USE_TW)],
             ['dist/tray.js', content => patchTrayJs(content, USE_TW)],
             ['dist/loadingOverlay.js', content => patchLoadingOverlayJs(content, USE_TW)],
-            ['dist/updater.js', content => patchUpdaterJs(content, USE_TW)],
+            ['dist/updater.js', content => patchUpdaterJs(content, USE_TW, process.platform === 'win32' ? { repoRoot: __dirname, nodePath: process.execPath } : null)],
             ...MAIN_PROCESS_PATCH_TARGETS.map(relPath => [relPath, content => patchMainProcessModule(relPath, content, USE_TW)])
         ]);
 
@@ -1215,6 +1216,8 @@ function saveLocalizationPref(installDir, pref) {
         data[key] = {
             useTw: Boolean(pref.useTw),
             brandTitle: String(pref.brandTitle || 'english'),
+            repoRoot: __dirname,
+            nodePath: process.execPath,
             updatedAt: new Date().toISOString()
         };
         const prefsDir = path.dirname(prefsPath);

@@ -133,11 +133,12 @@ node localization_engine.js --tw --brand-title translated
 <summary><b>3. 為什麼 Windows 更新後變回英文？macOS 如何升級新版？</b></summary>
 
 - **平台機制差異**：
-  - **Windows**：Antigravity 內建 `electron-updater`（NSIS，`autoDownload = true`、`autoInstallOnAppQuit = true`），結束軟體時會在背景靜默安裝並覆寫 `resources/app.asar`，導致下次開啟變回英文。
+  - **Windows**：Antigravity 內建 `electron-updater`（NSIS），在用戶端執行官方更新時會覆寫 `resources/app.asar`，導致原版更新後恢復為英文。
   - **macOS**：中文化後應用程式套件採用本機 ad-hoc 重新簽名（`codesign --sign -`），designated requirement 僅符合目前套件自身的 `cdhash`。內建自動更新（`Squirrel.framework`）在驗證階段會攔截覆寫（`did not pass validation`），因此不會「更新後變回英文」，而是停留在舊版。
-- **Windows 恢復方式**：
-  - **手動恢復**：完全結束軟體，重新按兩下 **`双击安装繁体中文.bat`**。
-  - **自動自檢啟動**：使用 `node scripts/ensure_localized.js --fix --launch --tw`（或於 **`启动Antigravity(自动检查汉化).bat`** 內加上 `--tw`）啟動軟體。啟動前會自動檢查 `app.asar` 是否含中文化標記；若已被官方更新覆寫且用戶端未執行，會沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入後再拉起用戶端（若修復失敗會中止啟動並回報錯誤，不會直接啟動英文版；如需切換簡體可傳入 `--sc`）。
+- **Windows 自動恢復與備援方式**：
+  - **更新後自動無感恢復（已內建，無需額外設定）**：安裝繁體中文化時會自動於 `dist/updater.js` 注入輕量更新掛鉤。當您在用戶端按一下 **「重新啟動以更新」** 時，掛鉤僅於更新瞬間按需啟動一次性背景自癒工作（`scripts/ensure_localized.js --after-update`），待 NSIS 安裝完成後自動沿用上次的簡繁 / 品牌偏好以 `--no-kill` 重新注入中文化，再自動啟動已中文化的新版本並結束。**平時 0 常駐行程、0 開機自啟項目**；解除安裝還原官方英文時掛鉤會隨備份一併清除；如需排查可檢視記錄檔 `%APPDATA%\Antigravity\after-update.log`。
+  - **手動下載安裝程式覆寫後**：若您是手動下載官方 `.exe` 覆寫安裝，完全結束軟體後重新按兩下 **`双击安装繁体中文.bat`** 即可。
+  - **自動自檢啟動器（選用備援）**：使用 `node scripts/ensure_localized.js --fix --launch --tw`（或於 **`启动Antigravity(自动检查汉化).bat`** 內加上 `--tw`）啟動軟體。啟動前會自動檢查 `app.asar` 是否含中文化標記；若已被官方更新覆寫且用戶端未執行，會沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入後再拉起用戶端（若修復失敗會中止啟動並回報錯誤，不會直接啟動英文版；如需切換簡體可傳入 `--sc`）。
 - **macOS 升級方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下載最新版 DMG 覆寫安裝 `Antigravity.app`，再重新按兩下 **`双击安装繁体中文.command`** 即可。
 
 </details>
@@ -218,7 +219,7 @@ node localization_engine.js --tw --brand-title translated
 3. **精準注入點**：
    - `preload.js`：採用 `WeakMap` / `WeakSet` 與 Shadow DOM 穿透，啟動微任務合批的 `MutationObserver` 引擎，在嚴格隔離程式碼編輯器、終端機與訊息正文的前提下動態中文化介面，並攔截原生右鍵選單 IPC。
    - `utils.js`：在主視窗載入並校驗目標來源後，向 Sidecar 伴生面板子框架（`http(s)://` 與 `plugin://`）注入動態中文化執行時。
-   - `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：中文化系統級標題列選單、系統匣選單、更新檢查彈出視窗以及啟動載入頁（`正在載入 Antigravity…`）。
+   - `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：中文化系統級標題列選單、系統匣選單、更新檢查彈出視窗以及啟動載入頁（`正在載入 Antigravity…`），並在 Windows 下向 `updater.js` 注入按需一次性更新自癒掛鉤。
    - 主處理程序原生彈出視窗與內建頁面（`main.js`、`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：涵蓋結束確認視窗、macOS Dock 選單、WSL 初始化與錯誤提示、SSH 安全金鑰提示、裝置/Passkey 選取與彈出視窗連線安全資訊。
 
 #### 專案檔案結構

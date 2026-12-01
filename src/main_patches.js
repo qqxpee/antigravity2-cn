@@ -709,8 +709,128 @@ function patchLoadingOverlayJs(loadingContent, useTw) {
     return out;
 }
 
-function patchUpdaterJs(updaterContent, useTw) {
+function cleanUpdaterJsContent(content) {
+    return content.replace(/(?:\r?\n)*\/\* --- UPDATER AUTOHEAL START --- \*\/[\s\S]*?\/\* --- UPDATER AUTOHEAL END --- \*\//g, '');
+}
+
+function buildUpdaterAutoHealHook(hookOptions) {
+    const repoRoot = String(hookOptions.repoRoot);
+    const nodePath = String(hookOptions.nodePath);
+    return `/* --- UPDATER AUTOHEAL START --- */
+(() => {
+    if (process.platform !== 'win32') return;
+    if (Array.isArray(process.argv) && process.argv.includes('--headless')) return;
+    let updater;
+    try {
+        updater = require('electron-updater').autoUpdater;
+    } catch (_e) {
+        return;
+    }
+    if (!updater || typeof updater.install !== 'function' || updater.__agCnAutoHealWrapped) return;
+    updater.__agCnAutoHealWrapped = true;
+
+    const origInstall = updater.install.bind(updater);
+    const DEFAULT_REPO_ROOT = ${JSON.stringify(repoRoot)};
+    const DEFAULT_NODE_PATH = ${JSON.stringify(nodePath)};
+
+    const resolveHelperPaths = (installDir, fsMod, pathMod, osMod) => {
+        let repo = DEFAULT_REPO_ROOT;
+        let nodeExe = DEFAULT_NODE_PATH;
+        try {
+            const baseDir = process.env.APPDATA || process.env.LOCALAPPDATA || pathMod.join(osMod.homedir(), 'AppData', 'Roaming');
+            const prefsPath = pathMod.join(baseDir, 'Antigravity', 'localization-prefs.json');
+            if (fsMod.existsSync(prefsPath)) {
+                const raw = JSON.parse(fsMod.readFileSync(prefsPath, 'utf8'));
+                const entry = raw && raw[pathMod.resolve(installDir).toLowerCase()];
+                if (entry && typeof entry === 'object') {
+                    if (typeof entry.repoRoot === 'string' && fsMod.existsSync(pathMod.join(entry.repoRoot, 'scripts', 'ensure_localized.js'))) {
+                        repo = entry.repoRoot;
+                    }
+                    if (typeof entry.nodePath === 'string' && fsMod.existsSync(entry.nodePath)) {
+                        nodeExe = entry.nodePath;
+                    }
+                }
+            }
+        } catch (_e) {}
+        return {
+            repo,
+            nodeExe,
+            ensureScript: pathMod.join(repo, 'scripts', 'ensure_localized.js'),
+            engineScript: pathMod.join(repo, 'localization_engine.js')
+        };
+    };
+
+    updater.install = function(isSilent = false, isForceRunAfter = false) {
+        if (this.quitAndInstallCalled || !this.installerPath) {
+            return origInstall(isSilent, isForceRunAfter);
+        }
+        try {
+            const pathMod = require('path');
+            const osMod = require('os');
+            const cpMod = require('child_process');
+            let fsMod;
+            try { fsMod = require('original-fs'); } catch (_e) { fsMod = require('fs'); }
+
+            const installDir = pathMod.dirname(process.execPath);
+            const asarPath = pathMod.join(installDir, 'resources', 'app.asar');
+            const helper = resolveHelperPaths(installDir, fsMod, pathMod, osMod);
+            const ready = fsMod.existsSync(asarPath)
+                && fsMod.existsSync(helper.nodeExe)
+                && fsMod.statSync(helper.nodeExe).isFile()
+                && fsMod.existsSync(helper.ensureScript)
+                && fsMod.existsSync(helper.engineScript);
+            if (!ready) {
+                return origInstall(isSilent, isForceRunAfter);
+            }
+
+            let preAsar = '';
+            try {
+                const st = fsMod.statSync(asarPath);
+                if (st.isFile()) preAsar = st.size + ':' + st.mtimeMs;
+            } catch (_e) {}
+
+            const shouldRelaunch = !isSilent || Boolean(isForceRunAfter);
+            const args = [
+                helper.ensureScript,
+                '--after-update',
+                '--install-dir', installDir,
+                '--parent-pid', String(process.pid)
+            ];
+            if (preAsar) args.push('--pre-asar', preAsar);
+            if (this.installerPath) args.push('--installer', String(this.installerPath));
+            if (shouldRelaunch) args.push('--relaunch');
+
+            const child = cpMod.spawn(helper.nodeExe, args, {
+                cwd: helper.repo,
+                detached: true,
+                stdio: 'ignore',
+                windowsHide: true
+            });
+            if (!child || typeof child.pid !== 'number' || child.pid <= 0) {
+                return origInstall(isSilent, isForceRunAfter);
+            }
+            child.on('error', () => {});
+            child.unref();
+
+            // 传 (true, false)：NSIS 以 /S 静默更新且不带 --force-run，避免抢先拉起未汉化新版；
+            // 若原更新要求重启，由一次性自愈子进程汉化完成后拉起。
+            const ok = origInstall(true, false);
+            if (!ok) {
+                try { process.kill(child.pid); } catch (_e) {}
+            }
+            return ok;
+        } catch (err) {
+            console.warn('[汉化] 更新自愈钩子回退到官方原生安装:', err && err.message ? err.message : err);
+            return origInstall(isSilent, isForceRunAfter);
+        }
+    };
+})();
+/* --- UPDATER AUTOHEAL END --- */`;
+}
+
+function patchUpdaterJs(updaterContent, useTw, hookOptions = null) {
     console.log(`[修改] 正在向 updater.js 注入更新弹窗汉化...`);
+    const cleaned = cleanUpdaterJsContent(updaterContent);
     const targetOptions = `                title: 'Check for Updates',
                 message: 'No updates available',
                 buttons: ['OK'],`;
@@ -722,16 +842,23 @@ function patchUpdaterJs(updaterContent, useTw) {
                 message: '暂无可用更新',
                 buttons: ['确定'],`;
 
-    const out = updaterContent
+    let out = cleaned
         .replace(targetOptions, replacementOptions)
         .replace('MenuUpdateStep["CheckForUpdates"] = "Check for Updates";', `MenuUpdateStep["CheckForUpdates"] = ${useTw ? '"檢查更新"' : '"检查更新"'};`)
         .replace('MenuUpdateStep["CheckingForUpdates"] = "Checking for Updates...";', `MenuUpdateStep["CheckingForUpdates"] = ${useTw ? '"正在檢查更新..."' : '"正在检查更新..."'};`)
         .replace('MenuUpdateStep["DownloadingUpdate"] = "Downloading Update...";', `MenuUpdateStep["DownloadingUpdate"] = ${useTw ? '"正在下載更新..."' : '"正在下载更新..."'};`)
         .replace('MenuUpdateStep["RestartToUpdate"] = "Restart to Update";', `MenuUpdateStep["RestartToUpdate"] = ${useTw ? '"重新啟動以更新"' : '"重启以更新"'};`);
-    if (out !== updaterContent) {
+
+    const textPatched = out !== cleaned;
+    if (textPatched) {
         console.log(`[修改] 更新弹窗汉化注入成功！`);
     } else {
         console.warn(`[警告] 未能在 updater.js 中找到更新弹窗插入点。`);
+    }
+
+    if (hookOptions && hookOptions.repoRoot && hookOptions.nodePath) {
+        out = out.replace(/[\r\n]+$/, '') + '\n' + buildUpdaterAutoHealHook(hookOptions);
+        console.log(`[修改] 已向 updater.js 注入更新后按需自动恢复汉化钩子！`);
     }
     return out;
 }

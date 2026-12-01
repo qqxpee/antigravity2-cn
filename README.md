@@ -136,11 +136,12 @@ node localization_engine.js --brand-title translated
 <summary><b>3. 为什么 Windows 更新后变回英文？macOS 如何升级新版？</b></summary>
 
 - **平台机制差异**：
-  - **Windows**：Antigravity 内置 `electron-updater`（NSIS，`autoDownload = true`、`autoInstallOnAppQuit = true`），退出软件时会在后台静默覆盖 `resources/app.asar`，导致下次打开变回英文。
+  - **Windows**：Antigravity 内置 `electron-updater`（NSIS），在客户端执行官方更新时会覆盖 `resources/app.asar`，导致原版更新后恢复为英文。
   - **macOS**：汉化后应用包采用本地 ad-hoc 重签名（`codesign --sign -`），designated requirement 仅匹配当前包的 `cdhash`。内置自动更新（`Squirrel.framework`）在校验阶段会拦截覆盖（`did not pass validation`），因此不会“更新后变回英文”，而是停留在旧版。
-- **Windows 恢复方式**：
-  - **手动恢复**：完全退出软件，重新双击 **`双击安装中文汉化.bat`**。
-  - **自动自检启动**：使用 **`启动Antigravity(自动检查汉化).bat`**（底层调用 `node scripts/ensure_localized.js --fix --launch`）启动软件。它会在启动前检查 `app.asar` 是否含汉化标记；若已被官方更新覆盖且客户端未运行，会自动沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入后再拉起客户端（若修复失败会中止启动并报错，不会直接启动英文版；如需显式切换简繁可附加 `--sc` 或 `--tw`）。
+- **Windows 自动恢复与兜底方式**：
+  - **更新后自动无感恢复（已内置，无需额外配置）**：安装汉化时会自动在 `dist/updater.js` 注入轻量更新钩子。当您在客户端点击 **“重启以更新”** 时，钩子仅在更新瞬间按需拉起一次性后台自愈任务（`scripts/ensure_localized.js --after-update`），等待 NSIS 安装完成后自动沿用上次的简繁 / 品牌偏好以 `--no-kill` 重新注入汉化，再自动拉起已汉化的新版本并退出。**平时 0 常驻进程、0 开机自启项**；卸载还原官方英文时钩子随备份一并清除；如需排查可查看日志 `%APPDATA%\Antigravity\after-update.log`。
+  - **手动下载安装包覆盖后**：若您是手动下载官方 `.exe` 覆盖安装，完全退出软件后重新双击 **`双击安装中文汉化.bat`** 即可。
+  - **自动自检启动器（可选兜底）**：使用 **`启动Antigravity(自动检查汉化).bat`**（底层调用 `node scripts/ensure_localized.js --fix --launch`）启动软件。它会在启动前检查 `app.asar` 是否含汉化标记；若已被官方更新覆盖且客户端未运行，会自动沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入后再拉起客户端（若修复失败会中止启动并报错，不会直接启动英文版；如需显式切换简繁可附加 `--sc` 或 `--tw`）。
 - **macOS 升级方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下载最新版 DMG 覆盖安装 `Antigravity.app`，再重新双击 **`双击安装中文汉化.command`** 即可。
 
 </details>
@@ -221,7 +222,7 @@ node localization_engine.js --brand-title translated
 3. **精准注入点**：
    - `preload.js`：采用 `WeakMap` / `WeakSet` 与 Shadow DOM 穿透，启动微任务合批的 `MutationObserver` 引擎，在严格隔离代码编辑器、终端与消息正文的前提下动态汉化 UI，并拦截原生右键菜单 IPC。
    - `utils.js`：在主窗口加载并校验目标来源后，向 Sidecar 伴生面板子框架（`http(s)://` 与 `plugin://`）注入动态汉化运行时。
-   - `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：汉化系统级标题栏菜单、托盘菜单、更新检查弹窗以及启动加载页（`正在加载 Antigravity…`）。
+   - `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：汉化系统级标题栏菜单、托盘菜单、更新检查弹窗以及启动加载页（`正在加载 Antigravity…`），并在 Windows 下向 `updater.js` 注入按需一次性更新自愈钩子。
    - 主进程原生弹窗与内置页（`main.js`、`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：覆盖退出确认框、macOS Dock 菜单、WSL 初始化与报错、SSH 安全密钥提示、设备/Passkey 选择与弹窗连接安全信息。
 
 #### 项目文件结构

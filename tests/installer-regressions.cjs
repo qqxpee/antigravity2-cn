@@ -6,7 +6,7 @@ const os = require('node:os');
 const vm = require('node:vm');
 const childProcess = require('node:child_process');
 const { readAsarLayout, patchAsarArchive, validateAsarCandidate } = require('../src/asar_patcher');
-const { patchPreloadJs, patchUtilsJs, patchMenuJs, patchTrayJs, patchLoadingOverlayJs, patchMainProcessModule } = require('../src/main_patches');
+const { patchPreloadJs, patchUtilsJs, patchMenuJs, patchTrayJs, patchLoadingOverlayJs, patchUpdaterJs, patchMainProcessModule } = require('../src/main_patches');
 const { loadEngine } = require('./helpers/runtime-loader.cjs');
 
 const signature = '/* --- ANTIGRAVITY CHINESE LOCALIZATION START --- */';
@@ -1253,4 +1253,200 @@ test('patchPreloadJs is idempotent on re-injection and preserves trailing third-
     assert.equal(upgraded.includes('__v = 1'), false, 'Old payload must be removed');
     assert.ok(upgraded.includes('thirdPartyAPI'), 'Trailing third-party code after signatureEnd must be preserved');
     assert.doesNotThrow(() => new vm.Script(upgraded, { filename: 'preload-upgraded.js' }));
+});
+
+test('patchUpdaterJs autoheal hook is idempotent, converts explicit update to silent+relaunch, and falls back safely', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-updater-hook-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const repoDir = path.join(root, 'repo');
+    const installDir = path.join(root, 'app');
+    const fakeNode = path.join(root, 'node.exe');
+    fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'resources'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'scripts', 'ensure_localized.js'), '// ensure');
+    fs.writeFileSync(path.join(repoDir, 'localization_engine.js'), '// engine');
+    fs.writeFileSync(fakeNode, 'fake-node');
+    fs.writeFileSync(path.join(installDir, 'resources', 'app.asar'), 'localized-asar-payload');
+
+    const baseSrc = `
+        const MenuUpdateStep = {};
+        MenuUpdateStep["CheckForUpdates"] = "Check for Updates";
+        MenuUpdateStep["RestartToUpdate"] = "Restart to Update";
+    `;
+    const once = patchUpdaterJs(baseSrc, false, { repoRoot: repoDir, nodePath: fakeNode });
+    const twice = patchUpdaterJs(once, false, { repoRoot: repoDir, nodePath: fakeNode });
+    assert.equal(twice, once, 'patchUpdaterJs must be idempotent when re-applied');
+    assert.equal(once.split('/* --- UPDATER AUTOHEAL START --- */').length - 1, 1);
+    assert.doesNotThrow(() => new vm.Script(once, { filename: 'updater-patched.js' }));
+
+    const runHook = ({ origReturn = true, spawnPid = 4242, removeEnsure = false } = {}) => {
+        if (removeEnsure) fs.rmSync(path.join(repoDir, 'scripts', 'ensure_localized.js'), { force: true });
+        const origCalls = [];
+        const spawned = [];
+        const killed = [];
+        const fakeUpdater = {
+            quitAndInstallCalled: false,
+            installerPath: 'C:\\Users\\test\\AppData\\Local\\antigravity-updater\\pending\\Antigravity-x64.exe',
+            install(isSilent, isForceRunAfter) {
+                origCalls.push({ isSilent, isForceRunAfter });
+                return origReturn;
+            }
+        };
+        const fakeRequire = (id) => {
+            if (id === 'electron-updater') return { autoUpdater: fakeUpdater };
+            if (id === 'original-fs' || id === 'fs') return fs;
+            if (id === 'path') return path;
+            if (id === 'os') return os;
+            if (id === 'child_process') {
+                return {
+                    spawn(exe, args, opts) {
+                        spawned.push({ exe, args, opts });
+                        return { pid: spawnPid, on() {}, unref() {} };
+                    }
+                };
+            }
+            throw new Error(`Unexpected require: ${id}`);
+        };
+        const fakeProcess = {
+            platform: 'win32',
+            argv: ['Antigravity.exe'],
+            pid: 9999,
+            execPath: path.join(installDir, 'Antigravity.exe'),
+            env: { APPDATA: path.join(root, 'empty-appdata') },
+            kill(pid) { killed.push(pid); }
+        };
+        vm.runInNewContext(once, { require: fakeRequire, process: fakeProcess, console });
+        return { fakeUpdater, origCalls, spawned, killed };
+    };
+
+    // 1. 显式更新 (false, true) -> 拉起带 --relaunch 的自愈子进程，并改为 origInstall(true, false)
+    const explicit = runHook();
+    assert.equal(explicit.fakeUpdater.install(false, true), true);
+    assert.equal(explicit.spawned.length, 1);
+    assert.equal(explicit.spawned[0].exe, fakeNode);
+    assert.ok(explicit.spawned[0].args.includes('--after-update'));
+    assert.ok(explicit.spawned[0].args.includes('--relaunch'));
+    assert.ok(explicit.spawned[0].args.includes('--pre-asar'));
+    assert.equal(explicit.spawned[0].opts.detached, true);
+    assert.equal(explicit.spawned[0].opts.windowsHide, true);
+    assert.deepEqual(explicit.origCalls, [{ isSilent: true, isForceRunAfter: false }]);
+
+    // 2. 退出静默安装 (true, false) -> 不传 --relaunch
+    const onQuit = runHook();
+    assert.equal(onQuit.fakeUpdater.install(true, false), true);
+    assert.equal(onQuit.spawned.length, 1);
+    assert.equal(onQuit.spawned[0].args.includes('--relaunch'), false);
+    assert.deepEqual(onQuit.origCalls, [{ isSilent: true, isForceRunAfter: false }]);
+
+    // 3. origInstall 返回 false -> 立即清理刚拉起的子进程
+    const failedOrig = runHook({ origReturn: false, spawnPid: 7788 });
+    assert.equal(failedOrig.fakeUpdater.install(false, true), false);
+    assert.deepEqual(failedOrig.killed, [7788]);
+
+    // 4. 汉化脚本缺失 -> 零破坏透明回退到原始参数 (false, true)
+    const missing = runHook({ removeEnsure: true });
+    assert.equal(missing.fakeUpdater.install(false, true), true);
+    assert.equal(missing.spawned.length, 0);
+    assert.deepEqual(missing.origCalls, [{ isSilent: false, isForceRunAfter: true }]);
+});
+
+test('ensure_localized --after-update waits for NSIS, retries healing, and always relaunches safely', async t => {
+    const ensure = require('../scripts/ensure_localized');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-after-update-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const installDir = path.join(root, 'antigravity');
+    const asarPath = path.join(installDir, 'resources', 'app.asar');
+    fs.mkdirSync(path.dirname(asarPath), { recursive: true });
+    fs.writeFileSync(path.join(installDir, 'Antigravity.exe'), 'exe');
+    fs.writeFileSync(asarPath, 'old-localized-asar');
+
+    const logs = [];
+    const logger = { log: m => logs.push(m), error: m => logs.push(`ERR:${m}`) };
+
+    // 1. 完整正常路径：旧进程退出 -> 更新器运行并覆盖 app.asar -> 第 1 次遇到短暂锁失败、第 2 次注入成功 -> 启动新版
+    let tick = 0;
+    let fakeNow = 1000;
+    let healAttempts = 0;
+    let launched = 0;
+    let savedPref = null;
+    const preStat = fs.statSync(asarPath);
+    const parsed = ensure.parseArgs([
+        '--after-update',
+        '--install-dir', installDir,
+        '--parent-pid', '1234',
+        '--pre-asar', `${preStat.size}:${preStat.mtimeMs}`,
+        '--installer', 'C:\\temp\\Antigravity-x64.exe',
+        '--relaunch',
+        '--poll-ms', '50',
+        '--timeout-ms', '10000'
+    ]);
+
+    const code = await ensure.runAfterUpdate(parsed, {
+        logger,
+        stableMs: 100,
+        retryDelayMs: 10,
+        now: () => fakeNow,
+        sleep: async (ms) => {
+            fakeNow += ms;
+            tick++;
+            if (tick === 2) {
+                // 模拟 NSIS 写入全新的未汉化 app.asar
+                fs.writeFileSync(asarPath, 'new-official-asar-v2.36.0');
+            }
+        },
+        isPidAlive: () => tick < 1,
+        hasUpdaterProcessRunning: () => tick >= 1 && tick <= 2,
+        isRunning: () => false,
+        isLocalized: (p) => fs.readFileSync(p, 'utf8').includes('LOCALIZED_OK'),
+        resolveEffectivePrefs: () => ({ useTw: true, brandTitle: 'hidden', inherited: true }),
+        saveLocalizationPref: (dir, pref) => { savedPref = { dir, pref }; },
+        spawnSync: (_exe, args) => {
+            healAttempts++;
+            assert.ok(args.includes('--no-kill'));
+            assert.ok(args.includes('--tw'));
+            if (healAttempts === 1) return { status: 1, stderr: 'EBUSY transient lock' };
+            fs.writeFileSync(asarPath, 'LOCALIZED_OK');
+            return { status: 0, stdout: 'ok', stderr: '' };
+        },
+        launch: () => { launched++; return true; }
+    });
+
+    assert.equal(code, 0);
+    assert.equal(healAttempts, 2);
+    assert.equal(launched, 1);
+    assert.deepEqual(savedPref, { dir: installDir, pref: { useTw: true, brandTitle: 'hidden', inherited: true } });
+
+    // 2. 注入彻底失败时依然兜底拉起客户端，避免用户以为软件消失
+    fs.writeFileSync(asarPath, 'new-official-asar-unhealable');
+    let fallbackLaunched = 0;
+    let failNow = 1000;
+    const failCode = await ensure.runAfterUpdate(parsed, {
+        logger,
+        stableMs: 0,
+        retryDelayMs: 1,
+        maxAttempts: 2,
+        now: () => failNow,
+        sleep: async (ms) => { failNow += ms; },
+        isPidAlive: () => false,
+        hasUpdaterProcessRunning: () => false,
+        isRunning: () => false,
+        isLocalized: () => false,
+        resolveEffectivePrefs: () => ({ useTw: false, brandTitle: 'english', inherited: false }),
+        spawnSync: () => ({ status: 1, stderr: 'EACCES' }),
+        launch: () => { fallbackLaunched++; return true; }
+    });
+    assert.equal(failCode, 1);
+    assert.equal(fallbackLaunched, 1);
+
+    // 3. hasUpdaterProcessRunning 准确匹配 tasklist CSV
+    assert.equal(
+        ensure.hasUpdaterProcessRunning('C:\\cache\\Antigravity-x64.exe', () => '"explorer.exe","100"\r\n"Antigravity-x64.exe","200"\r\n'),
+        true
+    );
+    assert.equal(
+        ensure.hasUpdaterProcessRunning('C:\\cache\\Antigravity-x64.exe', () => '"explorer.exe","100"\r\n"node.exe","200"\r\n'),
+        false
+    );
 });

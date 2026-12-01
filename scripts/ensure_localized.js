@@ -85,7 +85,21 @@ function parseArgs(argv) {
     let explicitSc = false;
     let installDir = null;
     let brandTitle = null;
+    let afterUpdate = false;
+    let parentPid = null;
+    let preAsar = null;
+    let installerPath = null;
+    let relaunch = false;
+    let timeoutMs = 300000;
+    let pollMs = 500;
     const passthrough = [];
+
+    const readValue = (flag, idx) => {
+        if (idx + 1 >= argv.length || !argv[idx + 1] || argv[idx + 1].startsWith('--')) {
+            throw new Error(`${flag} 缺少有效的参数值！`);
+        }
+        return argv[idx + 1];
+    };
 
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
@@ -93,6 +107,26 @@ function parseArgs(argv) {
             fix = true;
         } else if (arg === '--launch') {
             launchApp = true;
+        } else if (arg === '--after-update') {
+            afterUpdate = true;
+        } else if (arg === '--relaunch') {
+            relaunch = true;
+        } else if (arg === '--parent-pid') {
+            const val = Number.parseInt(readValue('--parent-pid', i++), 10);
+            if (!Number.isInteger(val) || val <= 0) throw new Error('--parent-pid 必须为正整数！');
+            parentPid = val;
+        } else if (arg === '--pre-asar') {
+            preAsar = readValue('--pre-asar', i++);
+        } else if (arg === '--installer') {
+            installerPath = readValue('--installer', i++);
+        } else if (arg === '--timeout-ms') {
+            const val = Number.parseInt(readValue('--timeout-ms', i++), 10);
+            if (!Number.isInteger(val) || val <= 0) throw new Error('--timeout-ms 必须为正整数！');
+            timeoutMs = val;
+        } else if (arg === '--poll-ms') {
+            const val = Number.parseInt(readValue('--poll-ms', i++), 10);
+            if (!Number.isInteger(val) || val < 50) throw new Error('--poll-ms 必须为 >= 50 的整数！');
+            pollMs = val;
         } else if (arg === '--tw') {
             explicitTw = true;
         } else if (arg === '--sc') {
@@ -136,7 +170,22 @@ function parseArgs(argv) {
         brandTitle = normalizedBrand;
     }
 
-    return { fix, launch: launchApp, explicitTw, explicitSc, installDir, brandTitle, passthrough };
+    return {
+        fix,
+        launch: launchApp,
+        explicitTw,
+        explicitSc,
+        installDir,
+        brandTitle,
+        afterUpdate,
+        parentPid,
+        preAsar,
+        installerPath,
+        relaunch,
+        timeoutMs,
+        pollMs,
+        passthrough
+    };
 }
 
 function normalizeInstallDir(rawDir) {
@@ -199,7 +248,7 @@ function detectInstallDir(manualDir, execFileSyncFn = child_process.execFileSync
             const out = execFileSyncFn(
                 'cmd',
                 ['/d', '/u', '/c', `reg query "${root}" /s /f Antigravity /d`],
-                { encoding: 'utf16le', stdio: 'pipe', timeout: 5000 }
+                { encoding: 'utf16le', stdio: 'pipe', timeout: 5000, windowsHide: true }
             );
             for (const line of String(out || '').split(/\r?\n/)) {
                 const m = line.match(/^\s*(InstallLocation|DisplayIcon)\s+REG_\w+\s+(.+)$/i);
@@ -226,7 +275,7 @@ function queryTasklistHasAntigravity(execFileSyncFn) {
         const out = execFileSyncFn(
             'tasklist',
             ['/fi', 'imagename eq Antigravity.exe', '/nh'],
-            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000, windowsHide: true }
         );
         return String(out || '').toLowerCase().includes('antigravity.exe');
     } catch (e) {
@@ -248,7 +297,7 @@ function isRunning(installDir, execFileSyncFn = child_process.execFileSync) {
                 '-Command',
                 "Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe'\" | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { '__EMPTY_PATH__' } }"
             ],
-            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000 }
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000, windowsHide: true }
         );
     } catch (e) {
         throw new Error(`检测到 Antigravity.exe 正在运行，但无法查询进程路径，已中止操作以防止文件损坏: ${e.message}`);
@@ -306,6 +355,8 @@ function saveLocalizationPref(installDir, pref) {
         data[path.resolve(installDir).toLowerCase()] = {
             useTw: Boolean(pref.useTw),
             brandTitle: String(pref.brandTitle || 'english'),
+            repoRoot: ROOT,
+            nodePath: process.execPath,
             updatedAt: new Date().toISOString()
         };
         fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
@@ -390,6 +441,236 @@ function launch(installDir, logger = createLogger(false), spawnFn = child_proces
     return true;
 }
 
+function getAfterUpdateLogPath() {
+    return path.join(path.dirname(getPrefsFilePath()), 'after-update.log');
+}
+
+function createAfterUpdateLogger(logPath = getAfterUpdateLogPath()) {
+    const append = (level, msg) => {
+        const line = `[${new Date().toISOString()}] [${level}] ${msg}`;
+        try {
+            fs.mkdirSync(path.dirname(logPath), { recursive: true });
+            if (fs.existsSync(logPath) && fs.statSync(logPath).size > 256 * 1024) {
+                fs.writeFileSync(logPath, '', 'utf8');
+            }
+            fs.appendFileSync(logPath, `${line}${os.EOL}`, 'utf8');
+        } catch (_e) {}
+    };
+    return {
+        log: (msg) => append('INFO', msg),
+        error: (msg) => append('ERROR', msg)
+    };
+}
+
+function isPidAlive(pid) {
+    if (!pid || pid <= 0) return false;
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return e.code === 'EPERM';
+    }
+}
+
+function getAsarStatKey(asarPath, fsMod = fs) {
+    try {
+        const st = fsMod.statSync(asarPath);
+        return st.isFile() ? `${st.size}:${st.mtimeMs}` : null;
+    } catch (_e) {
+        return null;
+    }
+}
+
+function hasUpdaterProcessRunning(installerPath, execFileSyncFn = child_process.execFileSync) {
+    const targets = new Set(['installer.exe', 'uninstall antigravity.exe', 'elevate.exe']);
+    if (installerPath) {
+        const base = path.basename(String(installerPath)).toLowerCase();
+        if (base) targets.add(base);
+    }
+    try {
+        const out = execFileSyncFn(
+            'tasklist',
+            ['/fo', 'csv', '/nh'],
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000, windowsHide: true }
+        );
+        for (const rawLine of String(out || '').split(/\r?\n/)) {
+            const m = rawLine.match(/^"([^"]+)"/);
+            if (m && targets.has(m[1].trim().toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
+    } catch (_e) {
+        return false;
+    }
+}
+
+async function runAfterUpdate(parsed, deps = {}) {
+    const fsMod = deps.fs || fs;
+    const execFileSyncFn = deps.execFileSync || child_process.execFileSync;
+    const spawnSyncFn = deps.spawnSync || child_process.spawnSync;
+    const spawnFn = deps.spawn || child_process.spawn;
+    const sleepFn = deps.sleep || ((ms) => new Promise(resolve => setTimeout(resolve, ms)));
+    const nowFn = deps.now || (() => Date.now());
+    const isPidAliveFn = deps.isPidAlive || isPidAlive;
+    const isRunningFn = deps.isRunning || isRunning;
+    const isLocalizedFn = deps.isLocalized || isLocalized;
+    const hasUpdaterFn = deps.hasUpdaterProcessRunning || hasUpdaterProcessRunning;
+    const resolvePrefsFn = deps.resolveEffectivePrefs || resolveEffectivePrefs;
+    const savePrefFn = deps.saveLocalizationPref || saveLocalizationPref;
+    const launchFn = deps.launch || launch;
+    const logger = deps.logger || createAfterUpdateLogger(deps.logPath);
+
+    const installDir = parsed.installDir
+        ? normalizeInstallDir(parsed.installDir)
+        : detectInstallDir(null, execFileSyncFn);
+    if (!installDir) {
+        logger.error('未找到 Antigravity 安装目录，跳过更新后自愈。');
+        return 1;
+    }
+
+    const asarPath = path.join(installDir, 'resources', 'app.asar');
+    const preAsarKey = parsed.preAsar || getAsarStatKey(asarPath, fsMod);
+    const timeoutMs = parsed.timeoutMs || 300000;
+    const pollMs = parsed.pollMs || 500;
+    const stableMs = deps.stableMs !== undefined ? deps.stableMs : 1500;
+    const noChangeAbortMs = deps.noChangeAbortMs !== undefined ? deps.noChangeAbortMs : 30000;
+    const retryDelayMs = deps.retryDelayMs !== undefined ? deps.retryDelayMs : 2000;
+    const maxAttempts = deps.maxAttempts !== undefined ? deps.maxAttempts : 3;
+    const deadline = nowFn() + timeoutMs;
+
+    logger.log(`启动一次性更新自愈: installDir=${installDir}, parentPid=${parsed.parentPid || 'none'}, preAsar=${preAsarKey || 'none'}, relaunch=${Boolean(parsed.relaunch)}`);
+
+    // 阶段 1：等待触发更新的旧主进程退出
+    if (parsed.parentPid) {
+        while (nowFn() < deadline && isPidAliveFn(parsed.parentPid)) {
+            await sleepFn(pollMs);
+        }
+        if (isPidAliveFn(parsed.parentPid)) {
+            logger.error('等待旧版客户端退出超时，自愈退出。');
+            return 1;
+        }
+        logger.log('旧版客户端进程已退出，开始等待官方更新器落盘。');
+    }
+
+    // 阶段 2：等待 NSIS 更新器改写 app.asar 并退出、文件稳定
+    const afterQuitAt = nowFn();
+    let sawAsarChanged = false;
+    let sawUpdaterRunning = false;
+    let lastStatKey = null;
+    let stableSince = null;
+    let timedOut = true;
+
+    while (nowFn() < deadline) {
+        const currentKey = getAsarStatKey(asarPath, fsMod);
+        const updaterBusy = hasUpdaterFn(parsed.installerPath, execFileSyncFn);
+        if (updaterBusy) sawUpdaterRunning = true;
+
+        if (!currentKey) {
+            sawAsarChanged = true;
+            lastStatKey = null;
+            stableSince = null;
+        } else {
+            if (!preAsarKey || currentKey !== preAsarKey) {
+                sawAsarChanged = true;
+            }
+            if (!updaterBusy && sawAsarChanged) {
+                if (currentKey !== lastStatKey || stableSince === null) {
+                    lastStatKey = currentKey;
+                    stableSince = nowFn();
+                }
+                if ((nowFn() - stableSince) >= stableMs) {
+                    timedOut = false;
+                    break;
+                }
+            } else {
+                lastStatKey = currentKey;
+                stableSince = null;
+            }
+        }
+
+        if (!sawAsarChanged && !sawUpdaterRunning && (nowFn() - afterQuitAt) >= noChangeAbortMs) {
+            logger.log('更新器未启动或用户已取消更新，提前结束等待。');
+            timedOut = false;
+            break;
+        }
+
+        await sleepFn(pollMs);
+    }
+
+    if (timedOut) {
+        logger.error('等待官方更新完成超时，自愈退出。');
+        return 1;
+    }
+
+    // 阶段 3：确认客户端未运行，按上次偏好重新注入汉化
+    let appRunning = false;
+    try {
+        appRunning = isRunningFn(installDir, execFileSyncFn);
+    } catch (e) {
+        logger.error(`检测 Antigravity 运行状态失败，为避免文件损坏跳过本次注入: ${e.message}`);
+        return 1;
+    }
+    if (appRunning) {
+        logger.log('检测到 Antigravity 已在运行，跳过注入且不重复启动。');
+        return 0;
+    }
+
+    let exitCode = 0;
+    if (fsMod.existsSync(asarPath)) {
+        const localized = isLocalizedFn(asarPath);
+        if (!localized) {
+            const prefs = resolvePrefsFn({ parsed, installDir, asarPath, localized: false });
+            const engineArgs = [
+                '--brand-title', prefs.brandTitle,
+                '--no-kill',
+                '--install-dir', installDir
+            ];
+            if (prefs.useTw) engineArgs.push('--tw');
+
+            let healed = false;
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                logger.log(`正在重新注入汉化 (第 ${attempt}/${maxAttempts} 次): ${engineArgs.join(' ')}`);
+                const res = spawnSyncFn(
+                    process.execPath,
+                    [path.join(ROOT, 'localization_engine.js'), ...engineArgs],
+                    { cwd: ROOT, encoding: 'utf8', timeout: 120000, windowsHide: true }
+                );
+                if (res && res.status === 0 && isLocalizedFn(asarPath)) {
+                    savePrefFn(installDir, prefs);
+                    logger.log('更新后汉化自动恢复成功。');
+                    healed = true;
+                    break;
+                }
+                const detail = String((res && (res.stderr || res.stdout)) || (res && res.error && res.error.message) || '').trim();
+                logger.error(`第 ${attempt} 次注入失败 (退出码 ${res ? res.status : 'unknown'}): ${detail.slice(0, 500)}`);
+                if (attempt < maxAttempts) await sleepFn(retryDelayMs);
+            }
+            if (!healed) exitCode = 1;
+        } else {
+            logger.log('app.asar 仍保持已汉化状态，无需重新注入。');
+        }
+    } else {
+        logger.error('未找到 app.asar，跳过注入。');
+        exitCode = 1;
+    }
+
+    // 阶段 4：若原更新需要重启，无论汉化是否成功都兜底拉起客户端，防止用户等待无果
+    if (parsed.relaunch) {
+        let runningNow = false;
+        try {
+            runningNow = isRunningFn(installDir, execFileSyncFn);
+        } catch (_e) {
+            runningNow = true;
+        }
+        if (!runningNow) {
+            launchFn(installDir, logger, spawnFn);
+        }
+    }
+
+    return exitCode;
+}
+
 function main(argv = process.argv.slice(2), deps = {}) {
     const platform = deps.platform || process.platform;
     const execFileSyncFn = deps.execFileSync || child_process.execFileSync;
@@ -409,6 +690,10 @@ function main(argv = process.argv.slice(2), deps = {}) {
     if (platform !== 'win32') {
         earlyLogger.log('[提示] 自检启动器目前仅支持 Windows；macOS 请在更新后重新运行 双击安装中文汉化.command。');
         return 1;
+    }
+
+    if (parsed.afterUpdate) {
+        return runAfterUpdate(parsed, deps);
     }
 
     let installDir;
@@ -534,7 +819,15 @@ function isLocalizationCurrent(asarPath, prefs) {
 
 if (require.main === module) {
     try {
-        process.exitCode = main();
+        const ret = main();
+        if (ret && typeof ret.then === 'function') {
+            ret.then(
+                code => { process.exitCode = typeof code === 'number' ? code : 0; },
+                e => { console.error('[错误]', e.message); process.exitCode = 1; }
+            );
+        } else {
+            process.exitCode = ret;
+        }
     } catch (e) {
         console.error('[错误]', e.message);
         process.exitCode = 1;
@@ -548,6 +841,10 @@ module.exports = {
     detectInstallDir,
     isRunning,
     isLocalized,
+    isPidAlive,
+    hasUpdaterProcessRunning,
+    getAfterUpdateLogPath,
+    runAfterUpdate,
     buildExpectedInjectedBlock,
     isLocalizationCurrent,
     getPrefsFilePath,
