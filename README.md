@@ -4,7 +4,7 @@
 
 **零依赖纯 Node.js 原生注入 · 支持简繁双语 · 一键安装与无损还原**
 
-[![Version](https://img.shields.io/badge/Antigravity-v2.35.1%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Version](https://img.shields.io/badge/Antigravity-v2.37.0%2B-blue?style=flat-square)](https://antigravity.google/download)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速开始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
@@ -30,7 +30,7 @@
 ## 📸 效果预览
 
 > [!NOTE]
-> 以下截图录制于项目立项初期的 **Antigravity v2.0.10**（2026-05），仅作汉化效果与风格参考；当前已持续跟进适配至 **v2.35.1+**，最新版 UI 与新增面板（如 Swarm、Sidecar、MCP 市场、原生弹窗等）均已覆盖。
+> 以下截图录制于项目立项初期的 **Antigravity v2.0.10**（2026-05），仅作汉化效果与风格参考；当前已持续跟进适配至 **v2.37.0+**，最新版 UI 与新增面板（如 Swarm、Sidecar、MCP 市场、原生弹窗等）均已覆盖。已在 **v2.37.0** 实测：ASAR 候选校验通过，27 个模块注入成功，菜单/原生弹窗/欢迎页显示正常。
 
 <details>
 <summary><b>👉 点击展开早期版本汉化效果截图（Antigravity v2.0.10 时期）</b></summary>
