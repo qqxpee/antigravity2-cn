@@ -1450,3 +1450,69 @@ test('ensure_localized --after-update waits for NSIS, retries healing, and alway
         false
     );
 });
+
+test('Windows relaunch sets spawn cwd to installDir so installer folder is not locked', async t => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag2cn-win-cwd-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const fakeInstall = path.join(root, 'AppInstall');
+    const fakeRes = path.join(fakeInstall, 'resources');
+    const fakeAppData = path.join(root, 'AppData');
+    fs.mkdirSync(fakeRes, { recursive: true });
+    fs.writeFileSync(path.join(fakeInstall, 'Antigravity.exe'), '', 'utf8');
+    writeArchive(path.join(fakeRes, 'app.asar'), { 'dist/preload.js': { body: '// original' } });
+
+    const enginePath = path.join(repoRoot, 'localization_engine.js');
+    const source = fs.readFileSync(enginePath, 'utf8').replace(/\bmain\(\);\s*$/, '');
+    const spawned = [];
+    let tasklistCalls = 0;
+
+    const ctx = vm.createContext({
+        __dirname: repoRoot,
+        __filename: enginePath,
+        Buffer,
+        Atomics: { wait() {} },
+        Int32Array,
+        SharedArrayBuffer,
+        console: { log() {}, warn() {}, error() {} },
+        process: {
+            argv: [process.execPath, enginePath, `--install-dir=${fakeInstall}`, '--brand-title=english'],
+            platform: 'win32',
+            versions: { node: process.versions.node },
+            env: { ...process.env, APPDATA: fakeAppData, LOCALAPPDATA: fakeAppData },
+            execPath: process.execPath,
+            exit(code) { throw new Error(`unexpected exit(${code})`); }
+        },
+        require(name) {
+            if (name === 'child_process' || name === 'node:child_process') {
+                return {
+                    execSync(cmd) {
+                        if (String(cmd).startsWith('tasklist')) {
+                            return tasklistCalls++ === 0 ? 'Antigravity.exe               1234 Console\r\n' : '';
+                        }
+                        return '';
+                    },
+                    execFileSync() { return ''; },
+                    spawn(exe, args, opts) {
+                        spawned.push({ exe, args, opts });
+                        return { unref() {} };
+                    }
+                };
+            }
+            if (name.startsWith('./') || name.startsWith('../')) {
+                return require(path.resolve(repoRoot, name));
+            }
+            return require(name);
+        }
+    });
+
+    vm.runInContext(source, ctx, { filename: enginePath });
+    await ctx.main();
+
+    assert.equal(spawned.length, 1);
+    assert.equal(spawned[0].exe, path.join(fakeInstall, 'Antigravity.exe'));
+    assert.equal(spawned[0].opts.detached, true);
+    assert.equal(spawned[0].opts.stdio, 'ignore');
+    assert.equal(spawned[0].opts.cwd, path.resolve(fakeInstall));
+});

@@ -1445,7 +1445,8 @@ async function main() {
                 const exePath = path.join(installDir, 'Antigravity.exe');
                 const child = child_process.spawn(exePath, [], {
                     detached: true,
-                    stdio: 'ignore'
+                    stdio: 'ignore',
+                    cwd: installDir
                 });
                 child.unref();
                 console.log("[启动] 客户端启动成功！");
