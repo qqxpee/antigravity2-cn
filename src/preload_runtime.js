@@ -2156,6 +2156,23 @@
         [/^No messages matching\s+[“"](.+?)[”"]\s+in loaded messages\.?$/i, (m, q) => USE_TW ? ('找不到符合「' + q + '」的訊息（僅限已載入訊息）。') : ('没有匹配“' + q + '”的消息（仅限已加载消息）。')],
         [/^Searching\s+(\d+)\s+loaded messages?\s*[—–-]\s*older history available$/i, (m, n) => USE_TW ? ('正在搜尋 ' + n + ' 則已載入的訊息 — 有更早的歷史記錄可用') : ('正在搜索 ' + n + ' 条已加载的消息 — 有更早的历史记录可用')],
         [/^(\d+)\s+Attached$/, (m, n) => USE_TW ? (n + ' 項已附加') : (n + ' 项已附加')],
+        // v2.37.0 动态交互模板（主题应用、远程自动化、登录重试与链接标题）
+        [/^Add & apply\s+(.+)$/i, (m, name) => (USE_TW ? '新增並套用 ' : '添加并应用 ') + name],
+        [/^Enable & apply\s+(.+)$/i, (m, name) => (USE_TW ? '啟用並套用 ' : '启用并应用 ') + name],
+        [/^Edit\s+(.+?)\s+in chat$/i, (m, name) => (USE_TW ? '在對話中編輯 ' : '在对话中编辑 ') + name],
+        [/^Retry loading sign-in for\s+(.+)$/i, (m, name) => USE_TW ? ('重試載入 ' + name + ' 的登入') : ('重试加载 ' + name + ' 的登录')],
+        [/^Couldn't load\s+(?:(.+?)\s+)?link title$/i, (m, provider) => provider
+            ? (USE_TW ? ('無法載入 ' + provider + ' 連結標題') : ('无法加载 ' + provider + ' 链接标题'))
+            : (USE_TW ? '無法載入連結標題' : '无法加载链接标题')],
+        [/^You don't have access to this\s+(?:(.+?)\s+)?link,\s*so its title couldn't be added\.?$/i, (m, provider) => provider
+            ? (USE_TW ? ('您沒有此 ' + provider + ' 連結的存取權限，因此無法新增其標題。') : ('您无权访问此 ' + provider + ' 链接，因此无法添加其标题。'))
+            : (USE_TW ? '您沒有此連結的存取權限，因此無法新增其標題。' : '您无权访问此链接，因此无法添加其标题。')],
+        [/^Timed out fetching the\s+(?:(.+?)\s+)?link's title\.?$/i, (m, provider) => provider
+            ? (USE_TW ? ('取得 ' + provider + ' 連結標題逾時。') : ('获取 ' + provider + ' 链接标题超时。'))
+            : (USE_TW ? '取得連結標題逾時。' : '获取链接标题超时。')],
+        [/^Couldn't fetch the\s+(?:(.+?)\s+)?link's title\.?$/i, (m, provider) => provider
+            ? (USE_TW ? ('無法取得 ' + provider + ' 連結標題。') : ('无法获取 ' + provider + ' 链接标题。'))
+            : (USE_TW ? '無法取得連結標題。' : '无法获取链接标题。')],
 
         [/^(Running|Ran|Searching|Searched|Analyzing|Analyzed|Reading|Editing|Edited|Writing|Wrote|Creating|Created|Deleting|Deleted|Viewing|Listing|Listed|Checking|Checked|Calling|Called|Invoking|Invoked|Executing|Executed|Fetching|Fetched|Updating|Updated|Waiting for)\s+(.+)$/, (m, verb, rest) => {
             const restTrim = rest.trim();
@@ -2693,6 +2710,15 @@
         if (valNorm === 'Enabling...' && (p.tagName === 'BUTTON' || p.closest?.('button, [data-testid="mcp-config-confirm"]'))) {
             return USE_TW ? '正在啟用...' : '正在启用...';
         }
+        if (valNorm === 'Apply' && p.closest?.('[data-testid="plugin-theme-apply"]')) {
+            return USE_TW ? '套用' : '应用';
+        }
+        if (valNorm === 'Message' && p.classList?.contains('font-medium') && p.closest?.('[data-testid="session-message-quote-block"]')) {
+            return USE_TW ? '訊息' : '消息';
+        }
+        if (/^React with\s+(.+)$/i.test(valNorm) && p.closest?.('[data-testid="session-reaction-details-toggle"]')) {
+            return (USE_TW ? '回應 ' : '回应 ') + valNorm.replace(/^React with\s+/i, '');
+        }
         if (valNorm === 'Added' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
             return USE_TW ? '已新增' : '已添加';
         }
@@ -3047,6 +3073,10 @@
                         else if (/^Replace\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '取代 ' : '替换 ') + t.replace(/^Replace\s+/i, '');
                     } else if (testId.startsWith('credential-delete-') && /^Delete\s+(.+)$/i.test(t)) {
                         newAttr = (USE_TW ? '刪除 ' : '删除 ') + t.replace(/^Delete\s+/i, '');
+                    } else if (testId === 'plugin-theme-apply') {
+                        if (/^Apply\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '套用 ' : '应用 ') + t.replace(/^Apply\s+/i, '');
+                        else if (/^Adding\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '正在新增 ' : '正在添加 ') + t.replace(/^Adding\s+/i, '');
+                        else if (/^Enabling\s+(.+)$/i.test(t)) newAttr = (USE_TW ? '正在啟用 ' : '正在启用 ') + t.replace(/^Enabling\s+/i, '');
                     }
                 }
                 if (!newAttr) {
@@ -3660,6 +3690,9 @@
                         scopedFilesChangedHit = USE_TW ? ' 則評論' : ' 条评论';
                     } else if (/^\d+\s+Comments?$/i.test(valNorm) && p.closest?.('[data-testid="aux-pane-floating-composer-comment-badge"]')) {
                         scopedFilesChangedHit = valNorm.replace(/^(\d+)\s+Comments?$/i, (_, n) => USE_TW ? (n + ' 則評論') : (n + ' 条评论'));
+                    } else if (p.getAttribute?.('data-testid') === 'chat-mention-section-header') {
+                        if (valNorm === 'People') scopedFilesChangedHit = USE_TW ? '人員' : '人员';
+                        else if (valNorm === 'Agents') scopedFilesChangedHit = USE_TW ? '代理' : '智能体';
                     }
                 }
                 const commonTrans = scopedSwarmHit !== null

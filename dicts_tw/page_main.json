@@ -4024,5 +4024,16 @@
   "Open conversation": "開啟對話",
   "Review details": "檢視詳細資訊",
   "Subagent needs approval": "子代理需要核准",
-  "View plan": "檢視計畫"
+  "View plan": "檢視計畫",
+  "Copy thread link": "複製討論串連結",
+  "Copied thread link": "已複製討論串連結",
+  "Thread link copied": "已複製討論串連結",
+  "Quoted message": "引用的訊息",
+  "Remove your reaction": "移除您的表情回應",
+  "From settings": "來自設定",
+  "Set up or change a remote automation in chat": "在對話中設定或變更遠端自動化",
+  "Describe what should run and when — the agent will ask any follow-up questions and configure the schedule for you.": "描述需要執行的內容與時間 — 代理將詢問後續問題並為您設定排程。",
+  "Set up in chat": "在對話中設定",
+  "Set up remote automation in chat": "在對話中設定遠端自動化",
+  "Edit in chat": "在對話中編輯"
 }

@@ -4024,5 +4024,16 @@
   "Open conversation": "打开会话",
   "Review details": "查看详情",
   "Subagent needs approval": "子代理需要批准",
-  "View plan": "查看计划"
+  "View plan": "查看计划",
+  "Copy thread link": "复制讨论串链接",
+  "Copied thread link": "已复制讨论串链接",
+  "Thread link copied": "已复制讨论串链接",
+  "Quoted message": "引用的消息",
+  "Remove your reaction": "移除您的表情回应",
+  "From settings": "来自设置",
+  "Set up or change a remote automation in chat": "在对话中设置或修改远程自动化",
+  "Describe what should run and when — the agent will ask any follow-up questions and configure the schedule for you.": "描述需要运行的内容及时间 — 智能体将询问后续问题并为您配置定时计划。",
+  "Set up in chat": "在对话中设置",
+  "Set up remote automation in chat": "在对话中设置远程自动化",
+  "Edit in chat": "在对话中编辑"
 }

@@ -132,22 +132,22 @@ The user does **NOT** need to take screenshots when Antigravity upgrades. Follow
    node scripts/dev_tool.js scan-ui
    ```
    This automatically connects to the running `language_server`, extracts all UI strings & mouse hover tooltips (`title`, `aria-label`, `placeholder`, `tooltip`, `<Rz>`, JSX children), diffs them against `scripts/ui_strings_baseline.json`, checks coverage against `dicts/*.json`, and outputs untranslated strings to `scratch/untranslated_ui_diff.json`.
-2. **Step 2 — Scan Official MCP Catalog Diff:**
+2. **Step 2 — Scan Official & Partner Marketplace / MCP Catalog Diff:**
    ```powershell
-   node scripts/dev_tool.js dump-mcp
+   node scripts/dev_tool.js scan-marketplace
    ```
-   Checks live RPC `GetAvailableCascadePlugins` against `scripts/mcp_catalog_baseline.json` and outputs any new/changed MCP servers to `scratch/mcp_catalog_diff.json`.
+   Reads local marketplace caches (`~/.gemini/antigravity/cache/marketplaces/*/marketplace.json`), diffs them against `scripts/marketplace_catalog_baseline.json`, checks coverage against `dicts/*.json`, and outputs any new/changed/untranslated plugins to `scratch/marketplace_catalog_diff.json`.
 3. **Step 3 — Translate & Update Baselines:**
-   - Read `scratch/untranslated_ui_diff.json` and `scratch/mcp_catalog_diff.json`.
-   - Filter out code tokens/single generic words (Rule G), and add genuine new UI/tooltip/MCP entries to both `dicts/` and `dicts_tw/`.
+   - Read `scratch/untranslated_ui_diff.json` and `scratch/marketplace_catalog_diff.json`.
+   - Filter out code tokens/single generic words (Rule G), and add genuine new UI/tooltip/Marketplace entries to both `dicts/` and `dicts_tw/`.
    - Update baselines and clean up `scratch/`:
      ```powershell
      node scripts/dev_tool.js scan-ui --update-baseline
-     node scripts/dev_tool.js dump-mcp --update-baseline
+     node scripts/dev_tool.js scan-marketplace --update-baseline
      Remove-Item -Path scratch\* -Recurse -Force -ErrorAction SilentlyContinue
      ```
 4. **Other `dev_tool.js` Diagnostic Commands:**
-   - `node scripts/dev_tool.js port` (detects running `language_server` PID, ports, and CSRF token on Windows & macOS)
+   - `node scripts/dev_tool.js port` (detects running `language_server` PID and ports on Windows & macOS)
    - `node scripts/dev_tool.js search <keyword>` (searches live `main.js` context)
    - `node scripts/dev_tool.js slice <pos> [len]` (inspects exact bundle slices)
 

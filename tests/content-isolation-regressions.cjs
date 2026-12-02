@@ -1958,3 +1958,116 @@ test('feeds, credentials, reactions, session search and coordinator icons transl
     assert.ok(twBox.textContent.includes('外掛程式：arize-skills'));
     assert.ok(twBox.textContent.includes('1 則回覆'));
 });
+
+test('v2.37.0 theme apply, remote automation chat setup, thread quote/reactions, mention headers and link title errors translate in SC & TC with isolation', async t => {
+    const html = `
+      <div>
+        <button id="t-apply" data-testid="plugin-theme-apply" aria-label="Apply Solarized Dark">Apply</button>
+        <button id="t-add" data-testid="plugin-theme-apply" aria-label="Add &amp; apply Solarized Dark">Add &amp; apply</button>
+        <button id="t-adding" data-testid="plugin-theme-apply" aria-label="Adding Solarized Dark">Adding...</button>
+        <button id="t-enable" data-testid="plugin-theme-apply" aria-label="Enable &amp; apply Solarized Dark">Enable &amp; apply</button>
+        <button id="t-enabling" data-testid="plugin-theme-apply" aria-label="Enabling Solarized Dark">Enabling...</button>
+        <section id="auto-card" data-testid="remote-automation-chat-card" aria-label="Set up remote automation in chat">
+          <p id="auto-title">Set up or change a remote automation in chat</p>
+          <p id="auto-desc">Describe what should run and when — the agent will ask any follow-up questions and configure the schedule for you.</p>
+          <button id="auto-btn">Set up in chat</button>
+        </section>
+        <button id="edit-chat" data-testid="cloud-trigger-detail-edit-in-chat" aria-label="Edit Daily Digest in chat">Edit in chat</button>
+        <button id="copy-link" data-testid="session-copy-thread-link" aria-label="Copy thread link">Copy thread link</button>
+        <button id="copied-link" data-testid="session-copy-thread-link" aria-label="Thread link copied">Copied thread link</button>
+        <button id="quote-btn" data-testid="session-message-quote-block">
+          <span id="quote-sender" class="truncate font-medium">Message</span>
+          <span id="quote-snippet" class="truncate text-muted-foreground">Message</span>
+        </button>
+        <div id="quote-unloaded" data-testid="session-message-quote-block"><span>Quoted message</span></div>
+        <button id="react-add" data-testid="session-reaction-details-toggle">React with 🔥</button>
+        <button id="react-rm" data-testid="session-reaction-details-toggle">Remove your reaction</button>
+        <div id="m-agents" data-testid="chat-mention-section-header">Agents</div>
+        <div id="m-people" data-testid="chat-mention-section-header">People</div>
+        <span id="from-settings" data-testid="permissions-default-tag">From settings</span>
+        <div id="signin-err">
+          <span id="signin-msg">Sign-in is currently unavailable.</span>
+          <button id="signin-retry" aria-label="Retry loading sign-in for Linear">Try again</button>
+        </div>
+        <div id="link-errs">
+          <span id="le-1">Couldn't load link title</span>
+          <span id="le-2">Couldn't load Google Docs link title</span>
+          <span id="le-3">You don't have access to this Google Docs link, so its title couldn't be added.</span>
+          <span id="le-4">Timed out fetching the link's title.</span>
+          <span id="le-5">Couldn't fetch the Notion link's title.</span>
+        </div>
+        <div id="plain-isolation">
+          <span id="iso-apply">Apply</span>
+          <span id="iso-people">People</span>
+          <span id="iso-message">Message</span>
+          <span id="iso-react">React with TypeScript</span>
+        </div>
+      </div>
+    `;
+
+    const w = await fixture(t, html);
+    const d = w.document;
+    assert.equal(d.getElementById('t-apply').textContent, '应用');
+    assert.equal(d.getElementById('t-apply').getAttribute('aria-label'), '应用 Solarized Dark');
+    assert.equal(d.getElementById('t-add').textContent, '添加并应用');
+    assert.equal(d.getElementById('t-add').getAttribute('aria-label'), '添加并应用 Solarized Dark');
+    assert.equal(d.getElementById('t-adding').textContent, '正在添加...');
+    assert.equal(d.getElementById('t-adding').getAttribute('aria-label'), '正在添加 Solarized Dark');
+    assert.equal(d.getElementById('t-enable').textContent, '启用并应用');
+    assert.equal(d.getElementById('t-enable').getAttribute('aria-label'), '启用并应用 Solarized Dark');
+    assert.equal(d.getElementById('t-enabling').textContent, '正在启用...');
+    assert.equal(d.getElementById('t-enabling').getAttribute('aria-label'), '正在启用 Solarized Dark');
+    assert.equal(d.getElementById('auto-card').getAttribute('aria-label'), '在对话中设置远程自动化');
+    assert.equal(d.getElementById('auto-title').textContent, '在对话中设置或修改远程自动化');
+    assert.equal(d.getElementById('auto-desc').textContent, '描述需要运行的内容及时间 — 智能体将询问后续问题并为您配置定时计划。');
+    assert.equal(d.getElementById('auto-btn').textContent, '在对话中设置');
+    assert.equal(d.getElementById('edit-chat').textContent, '在对话中编辑');
+    assert.equal(d.getElementById('edit-chat').getAttribute('aria-label'), '在对话中编辑 Daily Digest');
+    assert.equal(d.getElementById('copy-link').getAttribute('aria-label'), '复制讨论串链接');
+    assert.equal(d.getElementById('copied-link').getAttribute('aria-label'), '已复制讨论串链接');
+    assert.equal(d.getElementById('copied-link').textContent, '已复制讨论串链接');
+    assert.equal(d.getElementById('quote-sender').textContent, '消息');
+    assert.equal(d.getElementById('quote-snippet').textContent, 'Message');
+    assert.equal(d.getElementById('quote-unloaded').textContent, '引用的消息');
+    assert.equal(d.getElementById('react-add').textContent, '回应 🔥');
+    assert.equal(d.getElementById('react-rm').textContent, '移除您的表情回应');
+    assert.equal(d.getElementById('m-agents').textContent, '智能体');
+    assert.equal(d.getElementById('m-people').textContent, '人员');
+    assert.equal(d.getElementById('from-settings').textContent, '来自设置');
+    assert.equal(d.getElementById('signin-msg').textContent, '登录当前不可用。');
+    assert.equal(d.getElementById('signin-retry').getAttribute('aria-label'), '重试加载 Linear 的登录');
+    assert.equal(d.getElementById('le-1').textContent, '无法加载链接标题');
+    assert.equal(d.getElementById('le-2').textContent, '无法加载 Google Docs 链接标题');
+    assert.equal(d.getElementById('le-3').textContent, '您无权访问此 Google Docs 链接，因此无法添加其标题。');
+    assert.equal(d.getElementById('le-4').textContent, '获取链接标题超时。');
+    assert.equal(d.getElementById('le-5').textContent, '无法获取 Notion 链接标题。');
+    assert.equal(d.getElementById('iso-apply').textContent, 'Apply');
+    assert.equal(d.getElementById('iso-people').textContent, 'People');
+    assert.equal(d.getElementById('iso-message').textContent, 'Message');
+    assert.equal(d.getElementById('iso-react').textContent, 'React with TypeScript');
+
+    const domTw = createDom(html);
+    t.after(() => domTw.window.close());
+    domTw.window.setTimeout = () => 0;
+    domTw.window.eval(loadRuntime({ traditional: true }));
+    await settle();
+    const dt = domTw.window.document;
+    assert.equal(dt.getElementById('t-apply').textContent, '套用');
+    assert.equal(dt.getElementById('t-apply').getAttribute('aria-label'), '套用 Solarized Dark');
+    assert.equal(dt.getElementById('t-add').textContent, '新增並套用');
+    assert.equal(dt.getElementById('t-add').getAttribute('aria-label'), '新增並套用 Solarized Dark');
+    assert.equal(dt.getElementById('t-enable').textContent, '啟用並套用');
+    assert.equal(dt.getElementById('auto-title').textContent, '在對話中設定或變更遠端自動化');
+    assert.equal(dt.getElementById('auto-desc').textContent, '描述需要執行的內容與時間 — 代理將詢問後續問題並為您設定排程。');
+    assert.equal(dt.getElementById('edit-chat').getAttribute('aria-label'), '在對話中編輯 Daily Digest');
+    assert.equal(dt.getElementById('quote-sender').textContent, '訊息');
+    assert.equal(dt.getElementById('quote-snippet').textContent, 'Message');
+    assert.equal(dt.getElementById('react-add').textContent, '回應 🔥');
+    assert.equal(dt.getElementById('m-agents').textContent, '代理');
+    assert.equal(dt.getElementById('m-people').textContent, '人員');
+    assert.equal(dt.getElementById('signin-msg').textContent, '目前無法登入。');
+    assert.equal(dt.getElementById('signin-retry').getAttribute('aria-label'), '重試載入 Linear 的登入');
+    assert.equal(dt.getElementById('le-2').textContent, '無法載入 Google Docs 連結標題');
+    assert.equal(dt.getElementById('le-3').textContent, '您沒有此 Google Docs 連結的存取權限，因此無法新增其標題。');
+    assert.equal(dt.getElementById('iso-react').textContent, 'React with TypeScript');
+});

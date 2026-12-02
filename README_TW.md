@@ -4,7 +4,7 @@
 
 **零依賴純 Node.js 原生注入 · 獨立維護台灣標準術語 · 一鍵安裝與無損還原**
 
-[![Version](https://img.shields.io/badge/Antigravity-v2.35.1%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Version](https://img.shields.io/badge/Antigravity-v2.37.0%2B-blue?style=flat-square)](https://antigravity.google/download)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速開始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
@@ -30,7 +30,7 @@
 ## 📸 效果預覽
 
 > [!NOTE]
-> 以下截圖錄製於專案初期的 **Antigravity v2.0.11**（2026-06），僅供在地化效果與風格參考；目前已持續跟進支援至 **v2.35.1+**，最新版介面與新增面板（如 Swarm、Sidecar、MCP 市場、原生彈出視窗等）皆已覆蓋。
+> 以下截圖錄製於專案初期的 **Antigravity v2.0.11**（2026-06），僅供在地化效果與風格參考；目前已持續跟進支援至 **v2.37.0+**，最新版介面與新增面板（如 Swarm、Sidecar、外掛程式/MCP 市集、遠端自動化、原生彈出視窗等）皆已覆蓋。
 
 <details>
 <summary><b>👉 點擊展開早期版本繁體中文化效果截圖（Antigravity v2.0.11 時期）</b></summary>
@@ -194,7 +194,7 @@ node localization_engine.js --tw --brand-title translated
 - **`page_main.json`**：主對話區、編輯器、工作區及核心互動文字
 - **`page_agents.json`**：代理 / 子代理 / Swarm 協作相關文字
 - **`page_settings.json`**：詳細設定面板與權限二級選單對照
-- **`page_mcp_knowledge.json`**：官方 MCP 伺服器及知識庫說明翻譯
+- **`page_mcp_knowledge.json`**：官方與合作夥伴外掛程式 / MCP 市集及知識庫說明翻譯
 
 ```json
 "Original English Text": "您的繁體中文翻譯"
@@ -264,25 +264,25 @@ node localization_engine.js --tw --brand-title translated
 
 </details>
 
-### 3. 版本升級差異掃描與 MCP 自動對齊（歡迎社群共建）
+### 3. 版本升級差異掃描與外掛程式/MCP 市集自動對齊（歡迎社群共建）
 
-Antigravity 2.x 的前端 SPA 與「新增 MCP 伺服器 (Add MCP Server)」目錄由用戶端內建 `language_server` 與雲端 RPC 動態提供。版本升級時無需逐頁截圖，可使用內建 [`scripts/dev_tool.js`](scripts/dev_tool.js) 自動提取差異：
+Antigravity 2.x 的前端 SPA 由用戶端內建 `language_server` 提供，官方與合作夥伴外掛程式/MCP 市集目錄會同步快取在本機 `~/.gemini/antigravity/cache/marketplaces/`。版本升級時無須逐頁截圖，可使用內建 [`scripts/dev_tool.js`](scripts/dev_tool.js) 自動提取差異：
 
-1. 啟動最新版 Antigravity 用戶端（確保背景 `language_server` 進程正在執行）。
+1. 啟動最新版 Antigravity 用戶端（確保背景 `language_server` 處理程序正在執行）。
 2. 在專案根目錄掃描差異並更新翻譯：
    ```bash
    # 1. 掃描全量介面、懸浮提示與範本文字差異 -> scratch/untranslated_ui_diff.json
    node scripts/dev_tool.js scan-ui
 
-   # 2. 對比官方 MCP 目錄變更 -> scratch/mcp_catalog_diff.json
-   node scripts/dev_tool.js dump-mcp
+   # 2. 掃描本機官方/合作夥伴外掛程式與 MCP 市集變更 -> scratch/marketplace_catalog_diff.json
+   node scripts/dev_tool.js scan-marketplace
    ```
 3. 將 `scratch/` 增量檔案交由 AI 助手或手動補充至 `dicts/` 與 `dicts_tw/`（必要時調整 `src/preload_runtime.js` 動態規則）。
 4. 執行校驗並更新基準，清除 `scratch/` 後即可測試並提交 PR：
    ```bash
    node scripts/compare_dicts.js
    node scripts/dev_tool.js scan-ui --update-baseline
-   node scripts/dev_tool.js dump-mcp --update-baseline
+   node scripts/dev_tool.js scan-marketplace --update-baseline
    ```
 
 > [!TIP]
