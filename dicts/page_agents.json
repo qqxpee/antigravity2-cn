@@ -45,5 +45,17 @@
   "Subagent worker": "子代理工作器",
   "Subagent cleared": "已清除子代理",
   "Subagent is blocked and needs your decision.": "子代理已阻塞，需要您做出决定。",
-  "Subagent stopped with an error before finishing.": "子代理在完成前因错误停止。"
+  "Subagent stopped with an error before finishing.": "子代理在完成前因错误停止。",
+  "Add Skill": "添加技能",
+  "Replace Skill": "替换技能",
+  "Added customizations are available in new conversations": "新添加的自定义项将在新会话中可用",
+  "Available Locally": "本地可用",
+  "Available in Remote": "远程可用",
+  "Personal Agents": "个人智能体",
+  "Team Agents": "团队智能体",
+  "Change conversation": "更改会话",
+  "New conversation each run": "每次运行新建会话",
+  "Same conversation each run": "每次运行使用同一会话",
+  "No command.": "无命令。",
+  "Runs in": "运行于"
 }

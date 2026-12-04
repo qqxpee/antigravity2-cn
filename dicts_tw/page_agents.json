@@ -45,5 +45,17 @@
   "Subagent worker": "子代理工作者",
   "Subagent cleared": "已清除子代理",
   "Subagent is blocked and needs your decision.": "子代理已受阻，需要您做出決定。",
-  "Subagent stopped with an error before finishing.": "子代理在完成前因錯誤而停止。"
+  "Subagent stopped with an error before finishing.": "子代理在完成前因錯誤而停止。",
+  "Add Skill": "新增技能",
+  "Replace Skill": "取代技能",
+  "Added customizations are available in new conversations": "新增的自訂項目將在新對話中可用",
+  "Available Locally": "本機可用",
+  "Available in Remote": "遠端可用",
+  "Personal Agents": "個人代理",
+  "Team Agents": "團隊代理",
+  "Change conversation": "變更對話",
+  "New conversation each run": "每次執行建立新對話",
+  "Same conversation each run": "每次執行使用同一對話",
+  "No command.": "無指令。",
+  "Runs in": "執行於"
 }

@@ -1550,6 +1550,7 @@
         [/^Edit\s+(.+?)\s+name$/i, (m, target) => USE_TW ? ("編輯 " + target + " 名稱") : ("编辑 " + target + " 名称")],
         [/^Failed to archive\s+(.+)$/i, (m, target) => (USE_TW ? "封存失敗：" : "归档失败：") + target],
         [/^Failed to create project:\s*(.+)$/i, (m, err) => (USE_TW ? "建立專案失敗：" : "创建项目失败：") + err],
+        [/^Failed to create\s+(.+?)\s+project$/i, (m, kind) => USE_TW ? ('建立 ' + kind + ' 專案失敗') : ('创建 ' + kind + ' 项目失败')],
         [/^Failed to create\s+(.+?)\.?$/i, (m, target) => (USE_TW ? "建立失敗：" : "创建失败：") + target],
         [/^Failed to delete\s+([^:]+):\s*(.+)$/i, (m, target, err) => USE_TW ? ("刪除 " + target + " 失敗：" + err) : ("删除 " + target + " 失败：" + err)],
         [/^Failed to delete\s+([^:"]+?)\.?$/i, (m, target) => {
@@ -2173,6 +2174,50 @@
         [/^Couldn't fetch the\s+(?:(.+?)\s+)?link's title\.?$/i, (m, provider) => provider
             ? (USE_TW ? ('無法取得 ' + provider + ' 連結標題。') : ('无法获取 ' + provider + ' 链接标题。'))
             : (USE_TW ? '無法取得連結標題。' : '无法获取链接标题。')],
+        // v2.38.0 动态交互模板（API 密钥、储备重置、Chrome Cookie、电脑操控授权、工作区信任与实时浏览器）
+        [/^Always allow\s+(.+?)\s+\(still asks before deleting or sending\)$/i, (m, target) => USE_TW
+            ? ('一律允許 ' + target + '（刪除或傳送前仍會詢問）')
+            : ('始终允许 ' + target + '（删除或发送前仍会询问）')],
+        [/^Never allow\s+(.+)$/i, (m, target) => (USE_TW ? '永不允許 ' : '从不允许 ') + target],
+        [/^Permission for\s+(.+)$/i, (m, target) => target + (USE_TW ? ' 的權限' : ' 的权限')],
+        [/^Changes take effect after restarting\s+(.+?)\.?$/i, (m, app) => USE_TW
+            ? ('變更將在重新啟動 ' + app + ' 後生效。')
+            : ('更改将在重启 ' + app + ' 后生效。')],
+        [/^Clone from\s+(.+)$/i, (m, target) => USE_TW ? ('從 ' + target + ' 複製') : ('从 ' + target + ' 克隆')],
+        [/^Controls permissions for\s+(.+?)\s+conversations\.?$/i, (m, surface) => USE_TW
+            ? ('控制 ' + surface + ' 對話的權限。')
+            : ('控制 ' + surface + ' 会话的权限。')],
+        [/^Delete [Aa]ll\s+(.+?)\s+[Dd]ata(\?)?$/i, (m, target, q) => USE_TW
+            ? ('刪除所有 ' + target + ' 資料' + (q ? '？' : ''))
+            : ('删除所有 ' + target + ' 数据' + (q ? '？' : ''))],
+        [/^Permanently delete your\s+(.+?)\s+conversations,\s*projects,\s*scheduled tasks,\s*connected plugins and settings\.\s*Data in the desktop app and your Google account are not affected\.?$/i, (m, surface) => USE_TW
+            ? ('永久刪除您的 ' + surface + ' 對話、專案、排程任務、已連結外掛程式與設定。桌面應用程式和您的 Google 帳戶中的資料不受影響。')
+            : ('永久删除您的 ' + surface + ' 会话、项目、定时任务、已连接插件和设置。桌面应用和您的 Google 账户中的数据不受影响。')],
+        [/^Enter your\s+(.+?)\s+to continue to OAuth sign-in\.?$/i, (m, field) => USE_TW
+            ? ('請輸入您的 ' + field + ' 以繼續 OAuth 登入。')
+            : ('请输入您的 ' + field + ' 以继续 OAuth 登录。')],
+        [/^Your connection expired\.\s*Enter your\s+(.+?)\s+to reconnect\.?$/i, (m, field) => USE_TW
+            ? ('您的連線已過期。請輸入您的 ' + field + ' 以重新連線。')
+            : ('您的连接已过期。请输入您的 ' + field + ' 以重新连接。')],
+        [/^Enter your\s+(.+?)\s+to connect an account\.?$/i, (m, field) => USE_TW
+            ? ('請輸入您的 ' + field + ' 以連結帳戶。')
+            : ('请输入您的 ' + field + ' 以连接账户。')],
+        [/^Keyboard input for\s+(.+)$/i, (m, target) => target + (USE_TW ? ' 的鍵盤輸入' : ' 的键盘输入')],
+        [/^Live tab of\s+(.+)$/i, (m, target) => target + (USE_TW ? ' 的即時分頁' : ' 的实时标签页')],
+        [/^Location:\s*(.+)$/i, (m, loc) => '位置：' + loc],
+        [/^Relaunch\s+(.+?)\s+for\s+(.+)$/i, (m, app, target) => USE_TW
+            ? ('為 ' + target + ' 重新啟動 ' + app)
+            : ('为 ' + target + ' 重新启动 ' + app)],
+        [/^Sign in to\s+(.+?)\s+\((.+)\)$/i, (m, app, surface) => (USE_TW ? '登入 ' : '登录 ') + app + ' (' + surface + ')'],
+        [/^Trust folders in\s+(.+?)\?$/i, (m, name) => USE_TW ? ('信任 ' + name + ' 中的資料夾？') : ('信任 ' + name + ' 中的文件夹？')],
+        [/^Trust\s+(.+)$/i, (m, target) => '信任 ' + target],
+        [/^Untrust\s+(.+)$/i, (m, target) => '取消信任 ' + target],
+        [/^Upload\s+(.+?)\s+to Remote$/i, (m, name) => USE_TW ? ('將 ' + name + ' 上傳至遠端') : ('将 ' + name + ' 上传到远程')],
+        [/^(.+?)\s+uploaded to Remote$/i, (m, name) => name + (USE_TW ? ' 已上傳至遠端' : ' 已上传到远程')],
+        [/^Verified by\s+(.+)$/i, (m, app) => USE_TW ? ('已由 ' + app + ' 驗證') : ('已由 ' + app + ' 验证')],
+        [/^Import cookies from Chrome\s*\((.+)\)$/i, (m, profile) => USE_TW ? ('從 Chrome 匯入 Cookie (' + profile + ')') : ('从 Chrome 导入 Cookie (' + profile + ')')],
+        [/^(\d+)\s+banked resets?\s+available$/i, (m, n) => n + (USE_TW ? ' 次可用儲備重設' : ' 次可用储备重置')],
+        [/^Use banked reset\s*\((\d+)\s+left\)$/i, (m, n) => USE_TW ? ('使用儲備重設（剩餘 ' + n + ' 次）') : ('使用储备重置（剩余 ' + n + ' 次）')],
 
         [/^(Running|Ran|Searching|Searched|Analyzing|Analyzed|Reading|Editing|Edited|Writing|Wrote|Creating|Created|Deleting|Deleted|Viewing|Listing|Listed|Checking|Checked|Calling|Called|Invoking|Invoked|Executing|Executed|Fetching|Fetched|Updating|Updated|Waiting for)\s+(.+)$/, (m, verb, rest) => {
             const restTrim = rest.trim();
@@ -2800,6 +2845,125 @@
             if (/^loaded\s+messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' 則已載入的訊息 — 有更早的歷史記錄可用' : ' 条已加载的消息 — 有更早的历史记录可用';
             if (/^messages?\s*[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? '訊息 — 有更早的歷史記錄可用' : '消息 — 有更早的历史记录可用';
             if (/^[—–-]\s*older history available$/i.test(valNorm)) return USE_TW ? ' — 有更早的歷史記錄可用' : ' — 有更早的历史记录可用';
+        }
+        // v2.38.0 新增分段 JSX 与上下文限定词（技能替换、Chrome Cookie、储备重置、电脑操控确认、工作区信任、通话评分）
+        if (valNorm === 'A personal skill named' && /already exists\. Replace it with the selected folder\?/i.test(pText)) {
+            return USE_TW ? '名為 ' : '名为 ';
+        }
+        if (valNorm === 'already exists. Replace it with the selected folder?' && (pText.includes('A personal skill named') || pText.includes('名为 ') || pText.includes('名為 '))) {
+            return USE_TW ? ' 的個人技能已存在。是否使用所選資料夾將其取代？' : ' 的个人技能已存在。是否使用所选文件夹将其替换？';
+        }
+        if (valNorm === "Always isn't offered for" && /reach your messages, files or the web/i.test(pText)) {
+            return USE_TW ? '無法為 ' : '无法为 ';
+        }
+        if (/^:\s*it can reach your messages,\s*files or the web\.?$/i.test(valNorm) && /Always isn't offered for|无法为|無法為/.test(pText)) {
+            return USE_TW ? ' 提供「一律允許」：它可以存取您的訊息、檔案或網頁。' : ' 提供“始终允许”：它可以访问您的消息、文件或网页。';
+        }
+        if (valNorm === 'Already turned on' && p.parentElement && p.parentElement.querySelector?.('[data-testid="computer-permissions-relaunch-hint"]')) {
+            return USE_TW ? '已開啟 ' : '已开启 ';
+        }
+        if (valNorm === '?' && /Already turned on|已開啟|已开启/.test(pText) && p.parentElement?.querySelector?.('[data-testid="computer-permissions-relaunch-hint"]')) {
+            return '？';
+        }
+        if (valNorm === 'Chrome blocked cookie access while running. Open' && pText.includes('chrome://inspect/#remote-debugging')) {
+            return USE_TW ? 'Chrome 在執行期間封鎖了 Cookie 存取。請在 Chrome 中開啟 ' : 'Chrome 在运行时阻止了 Cookie 访问。请在 Chrome 中打开 ';
+        }
+        if (valNorm === 'in Chrome, turn on remote debugging, then try again.' && pText.includes('chrome://inspect/#remote-debugging')) {
+            return USE_TW ? '，開啟遠端偵錯，然後重試。' : '，开启远程调试，然后重试。';
+        }
+        if (valNorm === 'Import cookies from Chrome (' && /Import cookies from Chrome/i.test(pText)) {
+            return USE_TW ? '從 Chrome 匯入 Cookie (' : '从 Chrome 导入 Cookie (';
+        }
+        if (valNorm === 'Opened from' && /edits here update the single shared list/i.test(pText)) {
+            return USE_TW ? '開啟自 ' : '打开自 ';
+        }
+        if (/^[—–-]\s*edits here update the single shared list\.?$/i.test(valNorm) && /Opened from|打开自|開啟自/.test(pText)) {
+            return USE_TW ? ' — 此處的編輯會更新唯一的共用清單。' : ' — 此处的编辑将更新唯一的共享列表。';
+        }
+        if (valNorm === 'This permanently deletes all of your' && /conversations, projects, scheduled tasks, connected plugins and settings/i.test(pText)) {
+            return USE_TW ? '這將永久刪除您的所有 ' : '这将永久删除您的所有 ';
+        }
+        if (/^conversations,\s*projects,\s*scheduled tasks,\s*connected plugins and settings,\s*and stops any running$/i.test(valNorm)) {
+            return USE_TW ? ' 對話、專案、排程任務、已連結外掛程式與設定，並停止所有執行中的 ' : ' 会话、项目、定时任务、已连接插件和设置，并停止所有正在运行的 ';
+        }
+        if (/^\.\s*It can't be undone\.\s*Data in the desktop app and your Google account are not affected,\s*and you can keep using$/i.test(valNorm)) {
+            return USE_TW ? '。此操作無法復原。桌面應用程式與您的 Google 帳戶中的資料不受影響，之後您仍可繼續使用 ' : '。此操作无法撤销。桌面应用和您的 Google 账户中的数据不受影响，此后您仍可继续使用 ';
+        }
+        if (valNorm === 'afterwards.' && /Data in the desktop app|桌面应用|桌面應用程式/.test(pText)) {
+            return '。';
+        }
+        if (p.closest?.('[data-testid="banked-reset-confirm-description"]')) {
+            if (valNorm === 'This will restore your') return USE_TW ? '這將把您的 ' : '这将把您的 ';
+            if (valNorm === 'back to 100% using your') return USE_TW ? ' 恢復至 100%（本次消耗您的 ' : ' 恢复至 100%（本次消耗您的 ';
+            if (valNorm === 'soonest-expiring banked reset') return USE_TW ? '最快到期的儲備重設' : '最快过期的储备重置';
+            if (valNorm === 'banked reset') return USE_TW ? '儲備重設' : '储备重置';
+            if (valNorm === 'Gemini quota reset') return USE_TW ? 'Gemini 配額重設' : 'Gemini 配额重置';
+            if (/^,\s*expires\s+(.+)$/i.test(valNorm)) {
+                return valNorm.replace(/^,\s*expires\s+(.+)$/i, (_, d) => (USE_TW ? '，到期日：' : '，过期时间：') + d);
+            }
+            if (valNorm === '). You will have') return USE_TW ? '）。操作後您還將剩餘 ' : '）。操作后您还将剩余 ';
+            if (valNorm === 'no banked resets') return USE_TW ? '0 次儲備重設' : '0 次储备重置';
+            if (/^\d+\s+banked resets?$/i.test(valNorm)) {
+                return valNorm.replace(/^(\d+)\s+banked resets?$/i, (_, n) => n + (USE_TW ? ' 次儲備重設' : ' 次储备重置'));
+            }
+            if (valNorm === 'remaining afterwards.') return '。';
+        }
+        if (p.closest?.('[data-testid="banked-reset-offer-hint"]')) {
+            if (valNorm === 'You have') return USE_TW ? '您擁有 ' : '您拥有 ';
+            if (valNorm === 'You have a banked reset') return USE_TW ? '您擁有一次儲備重設' : '您拥有一次储备重置';
+            if (/^[—–-]\s*use it now to restore 100%\.?$/i.test(valNorm)) return USE_TW ? ' — 立即使用以恢復至 100%。' : ' — 立即使用以恢复至 100%。';
+        }
+        if (valNorm === "You're in control — the agent has stopped. Finish in" && /message the agent if you want it to continue/i.test(pText)) {
+            return USE_TW ? '已由您接管 — 代理已停止。請在 ' : '已由您接管 — 智能体已停止。请在 ';
+        }
+        if (/^,\s*then message the agent if you want it to continue\.?$/i.test(valNorm) && /agent has stopped|已停止/.test(pText)) {
+            return USE_TW ? ' 中完成操作，如需代理繼續請傳送訊息給它。' : ' 中完成操作，如需智能体继续请向其发送消息。';
+        }
+        if (valNorm === 'Uploading' && p.classList?.contains('truncate') && /^Uploading\s+.+\.\.\.$/i.test(pText.trim())) {
+            return USE_TW ? '正在上傳 ' : '正在上传 ';
+        }
+        if (p.classList?.contains('shrink-0') && p.classList?.contains('text-secondary-foreground') && p.parentElement?.classList?.contains('flex')) {
+            const d3Map = {
+                'Action': ['操作', '操作'],
+                'App': ['应用', '應用程式'],
+                'Window': ['窗口', '視窗'],
+                'Element': ['元素', '元素'],
+                'Text to type': ['输入文本', '輸入文字'],
+                'Text to send': ['发送文本', '傳送文字'],
+                'To': ['接收方', '收件者'],
+                'Site': ['网站', '網站']
+            };
+            if (Object.prototype.hasOwnProperty.call(d3Map, valNorm) && pText.trim() === valNorm + ':') {
+                return d3Map[valNorm][USE_TW ? 1 : 0];
+            }
+        }
+        if (valNorm === 'Verified' && p.classList?.contains('font-medium') && p.parentElement?.querySelector?.('[data-testid="computer-confirmation-crop"], .shrink-0.text-secondary-foreground')) {
+            return USE_TW ? '已驗證' : '已验证';
+        }
+        if (valNorm === 'Accurate' && p.closest?.('button')?.parentElement && /Understood me|Natural voice|Fast replies|Clear answers|理解准确|準確理解|声音自然|聲音自然|回复迅速|回覆迅速/.test(getParentText(p.closest('button').parentElement))) {
+            return USE_TW ? '準確' : '准确';
+        }
+        if (valNorm === 'Always' && (p.closest?.('[data-testid^="computer-app-policy-select-"], [role="listbox"], [role="option"], select'))) {
+            const box = p.closest('[role="listbox"], select');
+            const boxTxt = box ? getParentText(box) : '';
+            if (p.closest('[data-testid^="computer-app-policy-select-"]') || /Ask|Never|询问|詢問|从不|從不/.test(boxTxt)) {
+                return USE_TW ? '一律' : '始终';
+            }
+        }
+        if (valNorm === 'Hidden' && p.parentElement && /Email|电子邮件|電子郵件/.test(getParentText(p.parentElement))) {
+            return USE_TW ? '已隱藏' : '已隐藏';
+        }
+        if (valNorm === 'Import' && p.closest?.('li[data-site]')) {
+            return USE_TW ? '匯入' : '导入';
+        }
+        if (valNorm === 'Location' && p.tagName === 'SPAN' && p.nextElementSibling?.getAttribute?.('role') === 'combobox') {
+            return '位置';
+        }
+        if (valNorm === 'Queued' && p.closest?.('[data-testid="session-delivery-chip"]')) {
+            return USE_TW ? '已排隊' : '已排队';
+        }
+        if ((valNorm === 'Trust' || valNorm === 'Untrust') && p.closest?.('[data-testid="folder-trust-btn"], [data-testid="folder-untrust-btn"], [data-testid="workspace-trust-confirm-btn"], [data-testid="workspace-trust-banner-trust-btn"]')) {
+            return valNorm === 'Trust' ? '信任' : '取消信任';
         }
         return null;
     }

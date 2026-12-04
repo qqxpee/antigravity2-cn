@@ -398,5 +398,19 @@
   "Unity's official plugin for Antigravity, with curated skills for game development, monetization, and performance optimization.": "Unity 官方 Antigravity 外掛程式，內建遊戲開發、變現與效能最佳化精選技能。",
   "Investigate files, URLs, domains and IP addresses with VirusTotal threat intelligence, analysis and submission recovery.": "運用 VirusTotal 威脅情資、樣本分析與提交紀錄還原能力，調查可疑檔案、URL、網域與 IP 位址。",
   "See what GPTBot, ClaudeBot, PerplexityBot and other AI crawlers get from a website. Skills and a remote MCP server for robots.txt checks, AI visibility scans and agent directory listings.": "檢視 GPTBot、ClaudeBot、PerplexityBot 等 AI 爬蟲從網站取得的內容，提供 robots.txt 檢查、AI 能見度掃描與代理目錄刊登的技能與遠端 MCP 伺服器。",
-  "Automate workflows across 10,000+ apps. Run one-off actions or build automations for YouTube, Instagram, Gmail, Facebook Pages, LinkedIn, Slack, Pinterest.": "跨 10,000+ 款應用程式實現工作流程自動化，支援執行單次動作或為 YouTube、Instagram、Gmail、Facebook 粉絲專頁、LinkedIn、Slack、Pinterest 建置自動化流程。"
+  "Automate workflows across 10,000+ apps. Run one-off actions or build automations for YouTube, Instagram, Gmail, Facebook Pages, LinkedIn, Slack, Pinterest.": "跨 10,000+ 款應用程式實現工作流程自動化，支援執行單次動作或為 YouTube、Instagram、Gmail、Facebook 粉絲專頁、LinkedIn、Slack、Pinterest 建置自動化流程。",
+  "Copy OAuth redirect URI": "複製 OAuth 重新導向 URI",
+  "If your server requires an OAuth redirect URI, register:": "如果您的伺服器需要 OAuth 重新導向 URI，請註冊：",
+  "Could not load plugin panels": "無法載入外掛程式面板",
+  "Could not load plugin panels.": "無法載入外掛程式面板。",
+  "Could not load the plugin panel.": "無法載入此外掛程式面板。",
+  "Could not start the plugin panel.": "無法啟動此外掛程式面板。",
+  "Plugin panel is stopped.": "外掛程式面板已停止。",
+  "Plugin panel is unavailable.": "外掛程式面板無法使用。",
+  "Falcon MCP server URL": "Falcon MCP 伺服器 URL",
+  "Your CrowdStrike Falcon MCP server URL": "您的 CrowdStrike Falcon MCP 伺服器 URL",
+  "Most relevant first": "最相關優先",
+  "Databricks skills for the CLI, Apps, Lakebase, Model Serving, Lakeflow Jobs, Spark Declarative Pipelines, Declarative Automation Bundles (DABs), and classic-to-serverless migration. On CLI v1.27.0+, the skills tag CLI requests with loaded skill names in the User-Agent, sent to your Databricks workspace or account and, for some auth types, the token provider. Opt out with DATABRICKS_CLI_DISABLE_TELEMETRY=1.": "面向 Databricks 整合湖倉的全套專業技能：涵蓋 CLI、Apps、Lakebase、模型線上服務 (Model Serving)、Lakeflow 排程工作、Spark 宣告式資料管道、宣告式自動化套件 (DABs) 以及順暢移轉至 Serverless 無伺服器架構。在 CLI v1.27.0+ 中，技能會在 User-Agent 中標記已載入的技能名稱，傳送至您的 Databricks 工作區或帳戶（以及部分身分驗證類型的權杖提供者）。可透過設定 DATABRICKS_CLI_DISABLE_TELEMETRY=1 停用此遙測。",
+  "Search what LegalQuants members know about legal AI: community discussions, curated notes and your member profile. Sign in with your LegalQuants account.": "搜尋 LegalQuants 成員關於法律 AI 的專業分享：涵蓋社群討論、精選筆記與您的成員個人檔案。需登入 LegalQuants 帳戶。",
+  "Search legislation, regulation, hearings and transcripts, and read your PolicyMate feed, daily briefings and upcoming events.": "搜尋法案立法、監管法規、聽證會與逐字稿紀錄，並閱讀您的 PolicyMate 動態、每日簡報與即將舉行的活動。"
 }
