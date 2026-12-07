@@ -1516,3 +1516,274 @@ test('Windows relaunch sets spawn cwd to installDir so installer folder is not l
     assert.equal(spawned[0].opts.stdio, 'ignore');
     assert.equal(spawned[0].opts.cwd, path.resolve(fakeInstall));
 });
+
+test('patchUpdaterJs forwards whitelisted safe launch args and opt-in autoSync preference', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-updater-launch-args-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const repoDir = path.join(root, 'repo');
+    const installDir = path.join(root, 'app');
+    const fakeNode = path.join(root, 'node.exe');
+    const appData = path.join(root, 'AppData');
+    fs.mkdirSync(path.join(repoDir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(installDir, 'resources'), { recursive: true });
+    fs.mkdirSync(path.join(appData, 'Antigravity'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'scripts', 'ensure_localized.js'), '// ensure');
+    fs.writeFileSync(path.join(repoDir, 'localization_engine.js'), '// engine');
+    fs.writeFileSync(fakeNode, 'fake-node');
+    fs.writeFileSync(path.join(installDir, 'resources', 'app.asar'), 'localized-asar');
+    fs.writeFileSync(path.join(appData, 'Antigravity', 'localization-prefs.json'), JSON.stringify({
+        [path.resolve(installDir).toLowerCase()]: {
+            useTw: false,
+            brandTitle: 'english',
+            autoSync: true,
+            repoRoot: repoDir,
+            nodePath: fakeNode
+        }
+    }), 'utf8');
+
+    const patched = patchUpdaterJs('const MenuUpdateStep = {};\nMenuUpdateStep["CheckForUpdates"] = "Check for Updates";', false, { repoRoot: repoDir, nodePath: fakeNode });
+    const spawned = [];
+    const fakeUpdater = {
+        quitAndInstallCalled: false,
+        installerPath: 'C:\\temp\\Antigravity-x64.exe',
+        install() { return true; }
+    };
+    const fakeRequire = (id) => {
+        if (id === 'electron-updater') return { autoUpdater: fakeUpdater };
+        if (id === 'original-fs' || id === 'fs') return fs;
+        if (id === 'path') return path;
+        if (id === 'os') return os;
+        if (id === 'child_process') {
+            return {
+                spawn(exe, args, opts) {
+                    spawned.push({ exe, args, opts });
+                    return { pid: 1001, on() {}, unref() {} };
+                }
+            };
+        }
+        throw new Error(`Unexpected require: ${id}`);
+    };
+    const fakeProcess = {
+        platform: 'win32',
+        argv: [
+            'Antigravity.exe',
+            '--remote-debugging-port=0',
+            '--remote-debugging-address', '127.0.0.1',
+            '--force-device-scale-factor=1.25',
+            '--remote-debugging-address=0.0.0.0',
+            '--remote-debugging-port=99999',
+            '--user-data-dir=C:\\evil'
+        ],
+        pid: 8888,
+        execPath: path.join(installDir, 'Antigravity.exe'),
+        env: { APPDATA: appData },
+        kill() {}
+    };
+    vm.runInNewContext(patched, { require: fakeRequire, process: fakeProcess, console });
+    assert.equal(fakeUpdater.install(false, true), true);
+    assert.equal(spawned.length, 1);
+    const args = spawned[0].args;
+    assert.ok(args.includes('--sync'));
+    assert.ok(args.includes('--launch-arg=--remote-debugging-port=0'));
+    assert.ok(args.includes('--launch-arg=--remote-debugging-address=127.0.0.1'));
+    assert.ok(args.includes('--launch-arg=--force-device-scale-factor=1.25'));
+    assert.equal(args.some(a => a.includes('0.0.0.0') || a.includes('99999') || a.includes('user-data-dir')), false);
+});
+
+test('ensure_localized validates safe launch args, syncs clean repos fail-open, and preserves launch args on relaunch', async t => {
+    const ensure = require('../scripts/ensure_localized');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sync-launch-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    // 1. Safe launch arg whitelist validation
+    assert.equal(ensure.isSafeLaunchArg('--remote-debugging-port=0'), true);
+    assert.equal(ensure.isSafeLaunchArg('--remote-debugging-port=9222'), true);
+    assert.equal(ensure.isSafeLaunchArg('--remote-debugging-address=127.0.0.1'), true);
+    assert.equal(ensure.isSafeLaunchArg('--force-device-scale-factor=1.5'), true);
+    assert.equal(ensure.isSafeLaunchArg('--remote-debugging-port=70000'), false);
+    assert.equal(ensure.isSafeLaunchArg('--remote-debugging-address=0.0.0.0'), false);
+    assert.equal(ensure.isSafeLaunchArg('--user-data-dir=/tmp/x'), false);
+
+    const parsed = ensure.parseArgs([
+        '--after-update',
+        '--sync',
+        '--relaunch',
+        '--launch-arg=--remote-debugging-port=0',
+        '--launch-arg', '--remote-debugging-address=127.0.0.1',
+        '--launch-arg=--remote-debugging-port=0'
+    ]);
+    assert.equal(parsed.sync, true);
+    assert.deepEqual(parsed.launchArgs, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']);
+    assert.throws(() => ensure.parseArgs(['--launch-arg=--remote-debugging-address=0.0.0.0']), /安全白名单/);
+
+    // 2. trySyncRepo branches
+    const noopLogger = { log() {}, error() {} };
+    const noGitDir = path.join(root, 'no-git');
+    fs.mkdirSync(noGitDir);
+    assert.deepEqual(ensure.trySyncRepo(noGitDir, noopLogger), { synced: false, reason: 'not-git' });
+
+    const gitDir = path.join(root, 'with-git');
+    fs.mkdirSync(path.join(gitDir, '.git'), { recursive: true });
+    assert.deepEqual(
+        ensure.trySyncRepo(gitDir, noopLogger, () => ({ status: 0, stdout: ' M dicts/common.json\n', stderr: '' })),
+        { synced: false, reason: 'dirty' }
+    );
+    assert.deepEqual(
+        ensure.trySyncRepo(gitDir, noopLogger, (_cmd, args) => (args[0] === 'status' ? { status: 0, stdout: '', stderr: '' } : { status: 128, stdout: '', stderr: 'no upstream' })),
+        { synced: false, reason: 'no-upstream' }
+    );
+    assert.deepEqual(
+        ensure.trySyncRepo(gitDir, noopLogger, (_cmd, args) => (
+            args[0] === 'status'
+                ? { status: 0, stdout: '', stderr: '' }
+                : (args[0] === 'pull' ? { status: 1, stdout: '', stderr: 'timed out' } : { status: 0, stdout: 'origin/main\n', stderr: '' })
+        )),
+        { synced: false, reason: 'pull-failed' }
+    );
+    assert.deepEqual(
+        ensure.trySyncRepo(gitDir, noopLogger, (_cmd, args) => (
+            args[0] === 'status' ? { status: 0, stdout: '', stderr: '' } : { status: 0, stdout: 'origin/main\n', stderr: '' }
+        )),
+        { synced: true, reason: 'ok' }
+    );
+
+    // 3. runAfterUpdate runs sync before healing (fail-open) and forwards launchArgs to launch()
+    const installDir = path.join(root, 'Antigravity');
+    const asarPath = path.join(installDir, 'resources', 'app.asar');
+    fs.mkdirSync(path.dirname(asarPath), { recursive: true });
+    fs.writeFileSync(path.join(installDir, 'Antigravity.exe'), 'exe');
+    fs.writeFileSync(asarPath, 'new-official-asar');
+
+    const callOrder = [];
+    let relaunchedArgs = null;
+    const afterParsed = ensure.parseArgs([
+        '--after-update',
+        '--install-dir', installDir,
+        '--sync',
+        '--relaunch',
+        '--launch-arg=--remote-debugging-port=0',
+        '--launch-arg=--remote-debugging-address=127.0.0.1',
+        '--poll-ms', '50',
+        '--timeout-ms', '5000'
+    ]);
+    const code = await ensure.runAfterUpdate(afterParsed, {
+        logger: noopLogger,
+        stableMs: 0,
+        retryDelayMs: 1,
+        noChangeAbortMs: 0,
+        isPidAlive: () => false,
+        hasUpdaterProcessRunning: () => false,
+        isRunning: () => false,
+        isLocalized: (p) => fs.readFileSync(p, 'utf8').includes('LOCALIZED_OK'),
+        resolveEffectivePrefs: () => ({ useTw: false, brandTitle: 'english', autoSync: false, inherited: false }),
+        trySyncRepo: () => { callOrder.push('sync-fail-open'); return { synced: false, reason: 'pull-failed' }; },
+        spawnSync: () => {
+            callOrder.push('heal');
+            fs.writeFileSync(asarPath, 'LOCALIZED_OK');
+            return { status: 0, stdout: 'ok', stderr: '' };
+        },
+        launch: (_dir, _log, _sp, lArgs) => {
+            callOrder.push('launch');
+            relaunchedArgs = lArgs;
+            return true;
+        }
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(callOrder, ['sync-fail-open', 'heal', 'launch']);
+    assert.deepEqual(relaunchedArgs, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']);
+});
+
+test('localization_engine extracts safe Windows launch args on relaunch and preserves autoSync preference', async t => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag2cn-relaunch-args-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const engine = require(path.join(repoRoot, 'localization_engine.js'));
+    assert.deepEqual(
+        engine.extractSafeLaunchArgsFromCommandLine('"C:\\Program Files\\Antigravity\\Antigravity.exe" --remote-debugging-port=0 --remote-debugging-address 127.0.0.1 --user-data-dir="C:\\bad"'),
+        ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']
+    );
+
+    const fakeInstall = path.join(root, 'AppInstall');
+    const fakeRes = path.join(fakeInstall, 'resources');
+    const fakeAppData = path.join(root, 'AppData');
+    fs.mkdirSync(fakeRes, { recursive: true });
+    fs.writeFileSync(path.join(fakeInstall, 'Antigravity.exe'), '', 'utf8');
+    writeArchive(path.join(fakeRes, 'app.asar'), { 'dist/preload.js': { body: '// original' } });
+
+    const detected = engine.detectRunningWindowsLaunchArgs(fakeInstall, () => JSON.stringify([
+        {
+            ExecutablePath: path.join(fakeInstall, 'Antigravity.exe'),
+            CommandLine: `"${path.join(fakeInstall, 'Antigravity.exe')}" --type=renderer --remote-debugging-port=9999`
+        },
+        {
+            ExecutablePath: path.join(fakeInstall, 'Antigravity.exe'),
+            CommandLine: `"${path.join(fakeInstall, 'Antigravity.exe')}" --remote-debugging-port=0 --remote-debugging-address=127.0.0.1`
+        }
+    ]));
+    assert.deepEqual(detected, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']);
+
+    const source = fs.readFileSync(path.join(repoRoot, 'localization_engine.js'), 'utf8').replace(/\bmain\(\);\s*$/, '');
+    const spawned = [];
+    let tasklistCalls = 0;
+    const ctx = vm.createContext({
+        __dirname: repoRoot,
+        __filename: path.join(repoRoot, 'localization_engine.js'),
+        Buffer,
+        Atomics: { wait() {} },
+        Int32Array,
+        SharedArrayBuffer,
+        console: { log() {}, warn() {}, error() {} },
+        process: {
+            argv: [process.execPath, path.join(repoRoot, 'localization_engine.js'), `--install-dir=${fakeInstall}`, '--brand-title=english', '--auto-sync'],
+            platform: 'win32',
+            versions: { node: process.versions.node },
+            env: { ...process.env, APPDATA: fakeAppData, LOCALAPPDATA: fakeAppData },
+            execPath: process.execPath,
+            exit(code) { throw new Error(`unexpected exit(${code})`); }
+        },
+        require(name) {
+            if (name === 'child_process' || name === 'node:child_process') {
+                return {
+                    execSync(cmd) {
+                        if (String(cmd).startsWith('tasklist')) {
+                            return tasklistCalls++ === 0 ? 'Antigravity.exe               1234 Console\r\n' : '';
+                        }
+                        return '';
+                    },
+                    execFileSync(bin) {
+                        if (String(bin) === 'powershell') {
+                            return JSON.stringify({
+                                ExecutablePath: path.join(fakeInstall, 'Antigravity.exe'),
+                                CommandLine: `"${path.join(fakeInstall, 'Antigravity.exe')}" --remote-debugging-port=0 --remote-debugging-address=127.0.0.1`
+                            });
+                        }
+                        return '';
+                    },
+                    spawn(exe, args, opts) {
+                        spawned.push({ exe, args, opts });
+                        return { unref() {} };
+                    }
+                };
+            }
+            if (name.startsWith('./') || name.startsWith('../')) {
+                return require(path.resolve(repoRoot, name));
+            }
+            return require(name);
+        }
+    });
+
+    vm.runInContext(source, ctx, { filename: path.join(repoRoot, 'localization_engine.js') });
+    await ctx.main();
+
+    assert.equal(spawned.length, 1);
+    assert.deepEqual(Array.from(spawned[0].args), ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']);
+    const savedPrefs = JSON.parse(fs.readFileSync(path.join(fakeAppData, 'Antigravity', 'localization-prefs.json'), 'utf8'));
+    assert.equal(savedPrefs[path.resolve(fakeInstall).toLowerCase()].autoSync, true);
+
+    // Subsequent save without explicit autoSync keeps autoSync=true
+    ctx.saveLocalizationPref(fakeInstall, { useTw: false, brandTitle: 'english' });
+    const afterSecondSave = JSON.parse(fs.readFileSync(path.join(fakeAppData, 'Antigravity', 'localization-prefs.json'), 'utf8'));
+    assert.equal(afterSecondSave[path.resolve(fakeInstall).toLowerCase()].autoSync, true);
+});

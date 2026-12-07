@@ -709,6 +709,49 @@ function patchLoadingOverlayJs(loadingContent, useTw) {
     return out;
 }
 
+function isSafeLaunchArg(raw) {
+    if (typeof raw !== 'string') return false;
+    const m = raw.match(/^--(remote-debugging-port|remote-debugging-address|force-device-scale-factor)=([^\s"']+)$/);
+    if (!m) return false;
+    const key = m[1];
+    const val = m[2];
+    if (key === 'remote-debugging-port') {
+        if (!/^\d{1,5}$/.test(val)) return false;
+        const port = Number(val);
+        return Number.isInteger(port) && port >= 0 && port <= 65535;
+    }
+    if (key === 'remote-debugging-address') {
+        return val === '127.0.0.1' || val === 'localhost' || val === '::1';
+    }
+    if (key === 'force-device-scale-factor') {
+        if (!/^\d+(?:\.\d+)?$/.test(val)) return false;
+        const n = Number(val);
+        return Number.isFinite(n) && n > 0 && n <= 10;
+    }
+    return false;
+}
+
+function extractSafeLaunchArgsFromArgv(argv) {
+    const list = Array.isArray(argv) ? argv : [];
+    const out = [];
+    const seen = new Set();
+    const valueFlags = ['--remote-debugging-port', '--remote-debugging-address', '--force-device-scale-factor'];
+    for (let i = 0; i < list.length; i++) {
+        const item = String(list[i] || '').trim();
+        let candidate = null;
+        if (item.includes('=')) {
+            candidate = item;
+        } else if (valueFlags.includes(item) && i + 1 < list.length) {
+            candidate = `${item}=${String(list[++i] || '').trim()}`;
+        }
+        if (candidate && isSafeLaunchArg(candidate) && !seen.has(candidate)) {
+            seen.add(candidate);
+            out.push(candidate);
+        }
+    }
+    return out;
+}
+
 function cleanUpdaterJsContent(content) {
     return content.replace(/(?:\r?\n)*\/\* --- UPDATER AUTOHEAL START --- \*\/[\s\S]*?\/\* --- UPDATER AUTOHEAL END --- \*\//g, '');
 }
@@ -736,6 +779,7 @@ function buildUpdaterAutoHealHook(hookOptions) {
     const resolveHelperPaths = (installDir, fsMod, pathMod, osMod) => {
         let repo = DEFAULT_REPO_ROOT;
         let nodeExe = DEFAULT_NODE_PATH;
+        let autoSync = false;
         try {
             const baseDir = process.env.APPDATA || process.env.LOCALAPPDATA || pathMod.join(osMod.homedir(), 'AppData', 'Roaming');
             const prefsPath = pathMod.join(baseDir, 'Antigravity', 'localization-prefs.json');
@@ -749,15 +793,60 @@ function buildUpdaterAutoHealHook(hookOptions) {
                     if (typeof entry.nodePath === 'string' && fsMod.existsSync(entry.nodePath)) {
                         nodeExe = entry.nodePath;
                     }
+                    if (entry.autoSync === true) {
+                        autoSync = true;
+                    }
                 }
             }
         } catch (_e) {}
         return {
             repo,
             nodeExe,
+            autoSync,
             ensureScript: pathMod.join(repo, 'scripts', 'ensure_localized.js'),
             engineScript: pathMod.join(repo, 'localization_engine.js')
         };
+    };
+
+    const extractSafeLaunchArgs = (argv) => {
+        const list = Array.isArray(argv) ? argv : [];
+        const out = [];
+        const seen = new Set();
+        const isSafe = (raw) => {
+            const m = String(raw || '').match(/^--(remote-debugging-port|remote-debugging-address|force-device-scale-factor)=([^\\s"']+)$/);
+            if (!m) return false;
+            const key = m[1];
+            const val = m[2];
+            if (key === 'remote-debugging-port') {
+                if (!/^\\d{1,5}$/.test(val)) return false;
+                const port = Number(val);
+                return Number.isInteger(port) && port >= 0 && port <= 65535;
+            }
+            if (key === 'remote-debugging-address') {
+                return val === '127.0.0.1' || val === 'localhost' || val === '::1';
+            }
+            if (key === 'force-device-scale-factor') {
+                if (!/^\\d+(?:\\.\\d+)?$/.test(val)) return false;
+                const n = Number(val);
+                return Number.isFinite(n) && n > 0 && n <= 10;
+            }
+            return false;
+        };
+        const valueFlags = ['--remote-debugging-port', '--remote-debugging-address', '--force-device-scale-factor'];
+        for (let i = 0; i < list.length; i++) {
+            const item = String(list[i] || '').trim();
+            let candidate = null;
+            if (item.includes('=')) {
+                candidate = item;
+            } else if (valueFlags.includes(item) && i + 1 < list.length) {
+                candidate = item + '=' + String(list[++i] || '').trim();
+            }
+            if (candidate && isSafe(candidate) && !seen.has(candidate)) {
+                seen.add(candidate);
+                out.push(candidate);
+            }
+        }
+        return out;
     };
 
     updater.install = function(isSilent = false, isForceRunAfter = false) {
@@ -798,7 +887,13 @@ function buildUpdaterAutoHealHook(hookOptions) {
             ];
             if (preAsar) args.push('--pre-asar', preAsar);
             if (this.installerPath) args.push('--installer', String(this.installerPath));
-            if (shouldRelaunch) args.push('--relaunch');
+            if (helper.autoSync) args.push('--sync');
+            if (shouldRelaunch) {
+                args.push('--relaunch');
+                for (const flag of extractSafeLaunchArgs(process.argv)) {
+                    args.push('--launch-arg=' + flag);
+                }
+            }
 
             const child = cpMod.spawn(helper.nodeExe, args, {
                 cwd: helper.repo,
@@ -1235,5 +1330,7 @@ module.exports = {
     patchLoadingOverlayJs,
     patchUpdaterJs,
     patchMainProcessModule,
-    MAIN_PROCESS_PATCH_TARGETS
+    MAIN_PROCESS_PATCH_TARGETS,
+    isSafeLaunchArg,
+    extractSafeLaunchArgsFromArgv
 };
