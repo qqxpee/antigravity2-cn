@@ -1278,8 +1278,8 @@ function extractSafeLaunchArgsFromCommandLine(cmdLine) {
     return tokens.length > 1 ? extractSafeLaunchArgsFromArgv(tokens.slice(1)) : [];
 }
 
-function detectRunningWindowsLaunchArgs(installDir, execFileSyncFn = child_process.execFileSync) {
-    if (process.platform !== 'win32' || !installDir) return [];
+function detectRunningWindowsLaunchArgs(installDir, execFileSyncFn = child_process.execFileSync, platform = process.platform) {
+    if (platform !== 'win32' || !installDir) return [];
     try {
         const out = execFileSyncFn(
             'powershell',

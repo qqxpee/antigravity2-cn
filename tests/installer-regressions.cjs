@@ -1721,8 +1721,12 @@ test('localization_engine extracts safe Windows launch args on relaunch and pres
             ExecutablePath: path.join(fakeInstall, 'Antigravity.exe'),
             CommandLine: `"${path.join(fakeInstall, 'Antigravity.exe')}" --remote-debugging-port=0 --remote-debugging-address=127.0.0.1`
         }
-    ]));
+    ]), 'win32');
     assert.deepEqual(detected, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1']);
+    assert.deepEqual(
+        engine.detectRunningWindowsLaunchArgs(fakeInstall, () => { throw new Error('should not query on non-win32'); }, 'linux'),
+        []
+    );
 
     const source = fs.readFileSync(path.join(repoRoot, 'localization_engine.js'), 'utf8').replace(/\bmain\(\);\s*$/, '');
     const spawned = [];
