@@ -4109,5 +4109,7 @@
   "Enter API key": "輸入 API 金鑰",
   "Failed to save API key. Please try again.": "儲存 API 金鑰失敗，請重試。",
   "Only your Google One family plan manager can redeem banked resets.": "僅您的 Google One 家庭方案管理員可兌換儲備重設。",
+  "This removes it from your config directory.": "這將會把它從您的設定目錄中移除。",
+  "This removes it from your remote personal skills.": "這將會把它從您的遠端個人技能中移除。",
   "Your Gemini usage does not need a reset right now (all covered limits are already at 100%).": "您的 Gemini 用量目前無須重設（所有涵蓋的額度均已為 100%）。"
 }
