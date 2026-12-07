@@ -4097,5 +4097,17 @@
   "What did you like about this call? (optional)": "您對這次通話滿意的地方有哪些？（選填）",
   "Workspace Trust is not available": "工作區信任無法使用",
   "You can open its conversations when it reconnects.": "重新連線後即可開啟其對話。",
-  "Your sign-in page was opened in a new browser tab. If your browser blocked the popup, open it directly below.": "您的登入頁面已在新的瀏覽器分頁中開啟。如果瀏覽器封鎖了彈出視窗，請按一下下方直接開啟。"
+  "Your sign-in page was opened in a new browser tab. If your browser blocked the popup, open it directly below.": "您的登入頁面已在新的瀏覽器分頁中開啟。如果瀏覽器封鎖了彈出視窗，請按一下下方直接開啟。",
+  "API key deleted.": "已刪除 API 金鑰。",
+  "API key reset.": "已重設 API 金鑰。",
+  "API key saved.": "已儲存 API 金鑰。",
+  "At mention code block": "@ 提及程式碼區塊",
+  "Banked resets cannot be used right now.": "目前無法使用儲備重設。",
+  "Compacted since the last response; counts update after the next one.": "自上次回覆後已進行壓縮；計數將於下次回覆後更新。",
+  "Could not check Chrome profiles.": "無法檢查 Chrome 設定檔。",
+  "Could not reset quota right now. Please try again in a moment.": "目前無法重設配額，請稍後再試一次。",
+  "Enter API key": "輸入 API 金鑰",
+  "Failed to save API key. Please try again.": "儲存 API 金鑰失敗，請重試。",
+  "Only your Google One family plan manager can redeem banked resets.": "僅您的 Google One 家庭方案管理員可兌換儲備重設。",
+  "Your Gemini usage does not need a reset right now (all covered limits are already at 100%).": "您的 Gemini 用量目前無須重設（所有涵蓋的額度均已為 100%）。"
 }

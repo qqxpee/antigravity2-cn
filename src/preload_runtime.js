@@ -2218,6 +2218,19 @@
         [/^Import cookies from Chrome\s*\((.+)\)$/i, (m, profile) => USE_TW ? ('從 Chrome 匯入 Cookie (' + profile + ')') : ('从 Chrome 导入 Cookie (' + profile + ')')],
         [/^(\d+)\s+banked resets?\s+available$/i, (m, n) => n + (USE_TW ? ' 次可用儲備重設' : ' 次可用储备重置')],
         [/^Use banked reset\s*\((\d+)\s+left\)$/i, (m, n) => USE_TW ? ('使用儲備重設（剩餘 ' + n + ' 次）') : ('使用储备重置（剩余 ' + n + ' 次）')],
+        [/^Saved Gemini API key ending in\s+(.+)$/i, (m, s) => USE_TW ? ('已儲存結尾為 ' + s + ' 的 Gemini API 金鑰') : ('已保存结尾为 ' + s + ' 的 Gemini API 密钥')],
+        [/^Redeemed (.+?)!\s*(.+?)\s+(?:are|is) back to 100%\.?$/i, (m, label, scope) => (USE_TW ? '已兌換 ' : '已兑换 ') + label + '！' + scope + (USE_TW ? ' 已恢復至 100%。' : ' 已恢复至 100%。')],
+        [/^(.+?)\s*·\s*Expires\s+(.+?)\s+\((\d+)d left\)$/i, (m, prefix, dt, d) => prefix + (USE_TW ? (' · 到期日：' + dt + '（剩餘 ' + d + ' 天）') : (' · 过期时间：' + dt + '（剩余 ' + d + ' 天）'))],
+        [/^·\s*Expires\s+(.+?)\s+\((\d+)d left\)$/i, (m, dt, d) => USE_TW ? (' · 到期日：' + dt + '（剩餘 ' + d + ' 天）') : (' · 过期时间：' + dt + '（剩余 ' + d + ' 天）')],
+        [/^Clearing cookies and site data for\s+(.+?)\s+may sign you out of this site\.$/i, (m, host) => USE_TW ? ('清除 ' + host + ' 的 Cookie 與網站資料可能會使您登出此網站。') : ('清除 ' + host + ' 的 Cookie 和网站数据可能会使您退出此网站。')],
+        [/^Start Best-of-(\d+)$/i, (m, n) => (USE_TW ? '啟動 Best-of-' : '启动 Best-of-') + n],
+        [/^(\d+)\s+selected$/i, (m, n) => USE_TW ? ('已選取 ' + n + ' 項') : ('已选择 ' + n + ' 项')],
+        [/^Commit\s+(\d+)\s+file\s+changes?\s+to$/i, (m, n) => USE_TW ? ('提交 ' + n + ' 個檔案變更至') : ('提交 ' + n + ' 个文件更改到')],
+        [/^No hosts in\s+(.+?)\s+yet\.\s*Type one above\.$/i, (m, f) => USE_TW ? ('在 ' + f + ' 中尚無主機，請在上方輸入。') : ('在 ' + f + ' 中尚无主机，请在上方输入。')],
+        [/^Attackers might be trying to steal your information from\s+(.+?)\s+\(for example,\s*passwords,\s*messages,\s*or credit cards\)\.$/i, (m, host) => USE_TW ? ('攻擊者可能正嘗試從 ' + host + ' 竊取您的資訊（例如密碼、訊息或信用卡）。') : ('攻击者可能正尝试从 ' + host + ' 窃取您的信息（例如密码、消息或信用卡）。')],
+        [/^Web search prioritized results from\s+(.+?)\.\s*The LLM decided that this would yield the best results\.\s*If this is not desired,\s*you can simply tell the agent to search without a domain filter\.$/i, (m, domain) => USE_TW ? ('網頁搜尋已優先顯示來自 ' + domain + ' 的結果。大語言模型判斷這樣能獲得最佳效果；若不需要，只要告訴代理不要套用網域篩選條件即可。') : ('网页搜索已优先展示来自 ' + domain + ' 的结果。大语言模型判断这样能获得最佳效果；如果不希望如此，直接让智能体不使用域名筛选进行搜索即可。')],
+        [/^Successfully imported project:\s*(.+?)\s+from AI Studio$/i, (m, name) => (USE_TW ? '已成功從 AI Studio 匯入專案：' : '已成功从 AI Studio 导入项目：') + name],
+        [/^Finish signing in to\s+(.+?)\s+in your browser\.?$/i, (m, name) => (USE_TW ? '請在瀏覽器中完成登入 ' : '请在浏览器中完成登录 ') + name + '。'],
 
         [/^(Running|Ran|Searching|Searched|Analyzing|Analyzed|Reading|Editing|Edited|Writing|Wrote|Creating|Created|Deleting|Deleted|Viewing|Listing|Listed|Checking|Checked|Calling|Called|Invoking|Invoked|Executing|Executed|Fetching|Fetched|Updating|Updated|Waiting for)\s+(.+)$/, (m, verb, rest) => {
             const restTrim = rest.trim();
@@ -2965,6 +2978,178 @@
         if ((valNorm === 'Trust' || valNorm === 'Untrust') && p.closest?.('[data-testid="folder-trust-btn"], [data-testid="folder-untrust-btn"], [data-testid="workspace-trust-confirm-btn"], [data-testid="workspace-trust-banner-trust-btn"]')) {
             return valNorm === 'Trust' ? '信任' : '取消信任';
         }
+        // v2.38.0 分段 JSX 补全：API 密钥超链接、储备重置计数与系统设置权限引导等（先比对 valNorm）
+        if (valNorm === 'Add' && (/Gemini models at API pricing|依 API 定價使用 Gemini 模型|按 API 定价使用 Gemini 模型/i.test(pText) || p.closest?.('[data-testid="api-keys-section"]'))) {
+            return USE_TW ? '新增 ' : '添加 ';
+        }
+        if (valNorm === 'your Google AI Studio key' && (p.closest?.('a[href*="aistudio.google.com/apikey"]') || /Gemini models at API pricing|依 API 定價使用 Gemini 模型|按 API 定价使用 Gemini 模型/i.test(pText))) {
+            return USE_TW ? '您的 Google AI Studio 金鑰' : '您的 Google AI Studio 密钥';
+        }
+        if (valNorm === 'to use Gemini models at API pricing for chats on this computer.') {
+            return USE_TW ? '，即可在這部電腦上的對話中依 API 定價使用 Gemini 模型。' : '，即可在这台电脑的对话中按 API 定价使用 Gemini 模型。';
+        }
+        if (valNorm === 'available' && p.closest?.('[data-testid="banked-resets-count"]')) {
+            return ' 次可用';
+        }
+        if (valNorm === 'In System Settings, turn on' && /System Settings|drag it (?:in|back in) from the small window|在「系統設定」|在“系统设置”/i.test(pText)) {
+            return USE_TW ? '在「系統設定」中，開啟 ' : '在“系统设置”中，开启 ';
+        }
+        if (valNorm === ". If it isn't in the list, drag it in from the small window next to System Settings.") {
+            return USE_TW ? '。若清單中未顯示，請從「系統設定」旁的小視窗中將它拖入。' : '。如果列表中没有，请从“系统设置”旁的小窗口中将其拖入。';
+        }
+        if (valNorm === 'In System Settings, click' && /System Settings|then turn it on|在「系統設定」|在“系统设置”/i.test(pText)) {
+            return USE_TW ? '在「系統設定」中，按一下 ' : '在“系统设置”中，点击 ';
+        }
+        if (valNorm === ', choose' && /System Settings|then turn it on|在「系統設定」|在“系统设置”/i.test(pText)) {
+            return USE_TW ? '，選擇 ' : '，选择 ';
+        }
+        if (valNorm === ', then turn it on.') {
+            return USE_TW ? '，然後開啟它。' : '，然后开启它。';
+        }
+        if (valNorm === 'Already on? Select' && /System Settings|drag it back in|and add it again|已經開啟？|已经开启？/i.test(pText)) {
+            return USE_TW ? '已經開啟？請選取 ' : '已经开启？请选取 ';
+        }
+        if (valNorm === ', click' && /Already on\? Select|drag it back in|and add it again|已經開啟？|已经开启？/i.test(pText)) {
+            return USE_TW ? '，按一下 ' : '，点击 ';
+        }
+        if (valNorm === ', then' && /drag it back in|and add it again|從小視窗|从小窗口|並重新加入|并重新添加/i.test(pText)) {
+            return USE_TW ? '，然後' : '，然后';
+        }
+        if (valNorm === 'drag it back in from the small window.') {
+            return USE_TW ? '從小視窗中將它拖回。' : '从小窗口中将其拖回。';
+        }
+        if (valNorm === ', then drag it back in from the small window.') {
+            return USE_TW ? '，然後從小視窗中將它拖回。' : '，然后从小窗口中将其拖回。';
+        }
+        if (valNorm === ', then click' && /and add it again|並重新加入|并重新添加/i.test(pText)) {
+            return USE_TW ? '，然後按一下 ' : '，然后点击 ';
+        }
+        if (valNorm === 'click' && /and add it again|並重新加入|并重新添加/i.test(pText)) {
+            return USE_TW ? '按一下 ' : '点击 ';
+        }
+        if (valNorm === 'and add it again.' && /Already on\? Select|已經開啟？|已经开启？/i.test(pText)) {
+            return USE_TW ? ' 並重新加入。' : ' 并重新添加。';
+        }
+        if (valNorm === 'Always open' && p.closest?.('[data-testid="external-link-confirm-always"]')) {
+            return USE_TW ? '一律開啟 ' : '始终打开 ';
+        }
+        if (valNorm === 'links without asking' && p.closest?.('[data-testid="external-link-confirm-always"]')) {
+            return USE_TW ? ' 連結而不另行詢問' : ' 链接且不再询问';
+        }
+        if (valNorm === 'Hold' && /(?:to upload|to add to Agent|以上傳|以上传|以加入代理|以添加到智能体)/i.test(pText)) {
+            return '按住 ';
+        }
+        if (valNorm === 'to upload' && /(?:Hold\s|按住)/.test(pText)) {
+            return USE_TW ? ' 以上傳' : ' 以上传';
+        }
+        if (valNorm === 'to add to Agent' && /(?:Hold\s|按住)/.test(pText)) {
+            return USE_TW ? ' 以加入代理' : ' 以添加到智能体';
+        }
+        if (valNorm === "Remote Control isn't active on this instance. Enable it in") {
+            return USE_TW ? '目前執行個體未啟用遠端控制。請在以下位置啟用：' : '当前实例未启用远程控制。请在以下位置启用：';
+        }
+        if (valNorm === ', then reopen this dialog.' && /Remote Control|遠端控制|远程控制/i.test(pText)) {
+            return USE_TW ? '，然後重新開啟此對話方塊。' : '，然后重新打开此对话框。';
+        }
+        if (valNorm === 'Many external websites (such as Google Search, GitHub, or Wikipedia) restrict iframe embedding via') {
+            return USE_TW ? '許多外部網站（如 Google 搜尋、GitHub 或維基百科）透過以下機制限制 iframe 內嵌：' : '许多外部网站（如 Google 搜索、GitHub 或维基百科）通过以下机制限制 iframe 内嵌：';
+        }
+        if (valNorm === 'Sites restrict iframe embedding via') {
+            return USE_TW ? '網站透過以下機制限制 iframe 內嵌：' : '网站通过以下机制限制 iframe 内嵌：';
+        }
+        if (valNorm === 'or' && /X-Frame-Options|restrict iframe embedding|限制 iframe/i.test(pText)) {
+            return ' 或 ';
+        }
+        if (valNorm === '. If a page fails to load, use the' && /X-Frame-Options|restrict iframe embedding|限制 iframe/i.test(pText)) {
+            return USE_TW ? '。若頁面載入失敗，請使用網址列中的 ' : '。如果页面加载失败，请使用地址栏中的 ';
+        }
+        if (valNorm === 'icon in the URL bar.' && /X-Frame-Options|restrict iframe embedding|限制 iframe/i.test(pText)) {
+            return USE_TW ? ' 圖示。' : ' 图标。';
+        }
+        if (valNorm === 'Are you sure you want to delete' && p.closest?.('[data-testid="delete-mcp-modal"], [data-testid="delete-sidecar-modal"]')) {
+            return USE_TW ? '確定要刪除 ' : '确定要删除 ';
+        }
+        if (valNorm === '? This will remove it from your MCP configuration.' && p.closest?.('[data-testid="delete-mcp-modal"]')) {
+            return USE_TW ? ' 嗎？這將會把它從您的 MCP 設定中移除。' : ' 吗？这将从您的 MCP 配置中移除它。';
+        }
+        if (valNorm === '? This action cannot be undone.' && p.closest?.('[data-testid="delete-sidecar-modal"]')) {
+            return USE_TW ? ' 嗎？此操作無法復原。' : ' 吗？此操作无法撤销。';
+        }
+        if (valNorm === 'Delete' && /This removes it from your (?:remote personal skills|config directory)|將其從您的|将其从您的|從您的遠端個人技能|從您的設定目錄/i.test(pText)) {
+            return USE_TW ? '確定要刪除 ' : '确定要删除 ';
+        }
+        if (valNorm === '?' && /This removes it from your (?:remote personal skills|config directory)|將其從您的|将其从您的|從您的遠端個人技能|從您的設定目錄/i.test(pText)) {
+            return USE_TW ? ' 嗎？' : ' 吗？';
+        }
+        if (valNorm === '? This removes it from your remote personal skills.') {
+            return USE_TW ? ' 嗎？這將會把它從您的遠端個人技能中移除。' : ' 吗？这将从您的远程个人技能中移除它。';
+        }
+        if (valNorm === '? This removes it from your config directory.') {
+            return USE_TW ? ' 嗎？這將會把它從您的設定目錄中移除。' : ' 吗？这将从您的配置目录中移除它。';
+        }
+        if (valNorm === 'Go to' && /Restore to Snapshot|還原至快照|还原到快照/i.test(pText)) {
+            return USE_TW ? '前往 ' : '前往 ';
+        }
+        if (valNorm === 'in the top menu.' && /Restore to Snapshot|還原至快照|还原到快照/i.test(pText)) {
+            return USE_TW ? '（位於頂部選單）。' : '（位于顶部菜单）。';
+        }
+        if (valNorm === 'Select the latest snapshot from the' && /quick pick|快速選擇|快速选择/i.test(pText)) {
+            return USE_TW ? '從以下位置選擇最新快照：' : '从以下位置选择最新快照：';
+        }
+        if (valNorm === '.' && /quick pick|快速選擇|快速选择/i.test(pText)) {
+            return '。';
+        }
+        if (valNorm === 'from AI Studio' && /Successfully imported project|已成功匯入專案|已成功导入项目/i.test(pText)) {
+            return USE_TW ? '（來自 AI Studio）' : '（来自 AI Studio）';
+        }
+        if (valNorm.startsWith('Signed in as ') && /and make it the default|設為預設|设为默认/i.test(pText)) {
+            const signedInMatch = valNorm.match(/^Signed in as\s+(.+?)\.\s*To use another account,\s*add it in the$/i);
+            if (signedInMatch) {
+                return (USE_TW ? '目前已登入 ' : '当前已登录 ') + signedInMatch[1] + (USE_TW ? '。若要使用其他帳戶，請在 ' : '。如需使用其他账户，请在 ');
+            }
+        }
+        if (valNorm === 'and make it the default.' && /Signed in as|目前已登入|当前已登录/i.test(pText)) {
+            return USE_TW ? ' 中新增該帳戶並將其設為預設。' : ' 中添加该账户并将其设为默认。';
+        }
+        if ((valNorm === 'Commit' || valNorm === 'file' || valNorm === 'change' || valNorm === 'changes' || valNorm === 'to') && /Commit\s+\d+\s+file\s+changes?\s+to|提交\s+\d+\s+(?:個檔案變更|个文件更改)/i.test(pText)) {
+            if (valNorm === 'Commit') return '提交 ';
+            if (valNorm === 'file') return USE_TW ? ' 個檔案' : ' 个文件';
+            if (valNorm === 'change' || valNorm === 'changes') return USE_TW ? '變更' : '更改';
+            if (valNorm === 'to') return USE_TW ? '至' : '到';
+        }
+        if (valNorm === 'This will permanently delete' && /within it\.?/i.test(pText)) {
+            return USE_TW ? '這將永久刪除其中的 ' : '这将永久删除其中的 ';
+        }
+        if (valNorm === 'within it.' && /This will permanently delete|這將永久刪除|这将永久删除/i.test(pText)) {
+            return '。';
+        }
+        if (valNorm === 'Finish signing in to' && p.closest?.('[data-testid="mcp-server-browser-sign-in"]')) {
+            return USE_TW ? '請在瀏覽器中完成登入 ' : '请在浏览器中完成登录 ';
+        }
+        if (valNorm === 'in your browser.' && p.closest?.('[data-testid="mcp-server-browser-sign-in"]')) {
+            return USE_TW ? '（請在瀏覽器中完成）。' : '（请在浏览器中完成）。';
+        }
+        if (valNorm === 'No hosts in' && /yet\.\s*Type one above/i.test(pText)) {
+            return '在 ';
+        }
+        if (valNorm === 'yet. Type one above.' && /No hosts in|^在\s/i.test(pText)) {
+            return USE_TW ? ' 中尚無主機，請在上方輸入一個。' : ' 中尚无主机，请在上方输入。';
+        }
+        if (valNorm === 'Messages now send immediately. Configure in') {
+            return USE_TW ? '訊息現在會立即傳送，請於 ' : '消息现在会立即发送，请前往 ';
+        }
+        if (valNorm === 'settings' && /Messages now send immediately|現在會立即傳送訊息|现在会立即发送消息/i.test(pText)) {
+            return USE_TW ? '設定' : '设置';
+        }
+        if (valNorm === '.' && /Messages now send immediately|現在會立即傳送訊息|现在会立即发送消息/i.test(pText)) {
+            return USE_TW ? ' 中設定。' : ' 中配置。';
+        }
+        if (valNorm === 'learn more' && /deprecated Google3 Project|已棄用的 Google3 專案|已弃用的 Google3 项目/i.test(pText)) {
+            return USE_TW ? '瞭解詳情' : '了解更多';
+        }
+        if (valNorm === 'selected' && p.closest?.('[data-testid="running-selection-bar"]')) {
+            return USE_TW ? ' 項已選取' : ' 项已选择';
+        }
         return null;
     }
 
@@ -3246,6 +3431,10 @@
                 if (!newAttr) {
                     if (isFilePathOrUri(t)) continue;
                     newAttr = translateExactOrDynamic(t);
+                    if (!newAttr && attr === 'placeholder') {
+                        const egMatch = t.match(/^e\.g\.,?\s+(.+)$/i);
+                        if (egMatch) newAttr = '例如：' + egMatch[1];
+                    }
                     if (!newAttr) {
                         const showMatch = t.match(/^Show\s+(.+)$/i);
                         if (showMatch) {
