@@ -15,7 +15,8 @@ const {
     stageAndApplyUpdate,
     rollbackUpdate,
     hasRollbackBackup,
-    validateBundleRelPath
+    validateBundleRelPath,
+    compareVersions
 } = require('../scripts/self_update');
 const ensureLocalized = require('../scripts/ensure_localized');
 const { isTemporaryRepoDir } = require('../localization_engine');
@@ -322,4 +323,19 @@ test('ensure_localized prefs compatibility, auto-only self-update trigger, and t
     assert.equal(isTemporaryRepoDir('C:\\Users\\demo\\AppData\\Local\\Temp\\pkg'), true);
     assert.equal(isTemporaryRepoDir('/Users/demo/Downloads/antigravity2-cn'), true);
     assert.equal(isTemporaryRepoDir('D:\\Tools\\antigravity2-cn'), false);
+});
+
+test('compareVersions supports official SemVer + _NNN revision format (e.g. 2.38.0_001)', () => {
+    assert.equal(compareVersions('2.38.0_001', '2.38.0'), 1);
+    assert.equal(compareVersions('2.38.0_002', '2.38.0_001'), 1);
+    assert.equal(compareVersions('2.38.0_010', '2.38.0_009'), 1);
+    assert.equal(compareVersions('2.38.0_100', '2.38.0_099'), 1);
+    assert.equal(compareVersions('v2.38.0_001', '2.38.0_001'), 0);
+    assert.equal(compareVersions('2.38.0_000', '2.38.0'), 0);
+    assert.equal(compareVersions('2.38.1', '2.38.0_999'), 1);
+    assert.equal(compareVersions('2.38.1_001', '2.38.0_999'), 1);
+    assert.equal(compareVersions('2.39.0', '2.38.0_005'), 1);
+    assert.equal(compareVersions('2.38.0_001', '2.38.0_002'), -1);
+    assert.equal(compareVersions('2.38.0.1', '2.38.0'), 1);
+    assert.equal(compareVersions('2.38.0-r002', '2.38.0-r001'), 1);
 });

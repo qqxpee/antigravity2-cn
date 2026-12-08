@@ -45,21 +45,38 @@ function isValidSha256(str) {
     return typeof str === 'string' && /^[a-f0-9]{64}$/i.test(str);
 }
 
-function parseSemverTuple(raw) {
-    const cleaned = String(raw || '').trim().replace(/^v/i, '').split('-')[0];
-    if (!cleaned) return [0, 0, 0];
-    const parts = cleaned.split('.').map((p) => {
+function parseVersionTuple(raw) {
+    const cleaned = String(raw || '').trim().replace(/^v/i, '');
+    if (!cleaned) return [0, 0, 0, 0];
+    // 支持 2.38.0、2.38.0_001、2.38.0.1、2.38.0-001 / 2.38.0-r001 等格式：
+    // 前 3 段对应官方主/次/补丁版本，第 4 段对应汉化包修订号（如 _001 -> 1）
+    const splitMatch = cleaned.match(/^([^_-]+)(?:[_-](.+))?$/);
+    const baseStr = splitMatch ? splitMatch[1] : cleaned;
+    const suffixStr = splitMatch && splitMatch[2] ? splitMatch[2] : '';
+
+    const parts = baseStr.split('.').map((p) => {
         const n = Number.parseInt(p, 10);
         return Number.isFinite(n) && n >= 0 ? n : 0;
     });
     while (parts.length < 3) parts.push(0);
-    return parts.slice(0, 3);
+
+    let rev = 0;
+    if (parts.length >= 4) {
+        rev = parts[3];
+    } else if (suffixStr) {
+        const revMatch = suffixStr.match(/(\d+)/);
+        if (revMatch) {
+            const n = Number.parseInt(revMatch[1], 10);
+            if (Number.isFinite(n) && n >= 0) rev = n;
+        }
+    }
+    return [parts[0], parts[1], parts[2], rev];
 }
 
 function compareVersions(a, b) {
-    const pa = parseSemverTuple(a);
-    const pb = parseSemverTuple(b);
-    for (let i = 0; i < 3; i += 1) {
+    const pa = parseVersionTuple(a);
+    const pb = parseVersionTuple(b);
+    for (let i = 0; i < 4; i += 1) {
         if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
     }
     return 0;
