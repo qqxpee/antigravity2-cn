@@ -3,29 +3,141 @@
         window.__agCnRuntimeStart();
         return;
     }
-    // V13.0 模块化表驱动物理隔离引擎 (原生独立 JS 运行时)
-    const USE_TW = __USE_TW_PLACEHOLDER__;
-    const map = new Map(Object.entries(DICT_PLACEHOLDER));
-    const lowerMap = new Map();
+    // V13.1 模块化表驱动物理隔离引擎（支持运行时三语与品牌名免重启热切换）
+    let activeLocale = __INIT_LOCALE_PLACEHOLDER__;
+    let activeBrandTitle = __INIT_BRAND_TITLE_PLACEHOLDER__;
+    let USE_TW = (activeLocale === 'zh-TW');
+    let safeMode = false;
+    const PACK_VERSION = __PACK_VERSION_PLACEHOLDER__;
+    const DICT_SC = DICT_SC_PLACEHOLDER;
+    const DICT_TW_DIFF = DICT_TW_DIFF_PLACEHOLDER;
+
+    const EMPTY_MAP = new Map();
+    const EMPTY_LIST = [];
+    const dictCache = Object.create(null);
+    let map = EMPTY_MAP;
+    let lowerMap = EMPTY_MAP;
+    const EXACT_DYNAMIC_CACHE = new Map();
+    let longEntries = EMPTY_LIST;
     const LOWER_WORDS_EXCLUDE = new Set(['on', 'in', 'to', 'at', 'by', 'for', 'with', 'as', 'system', 'review', 'active', 'browser', 'global', 'including', 'and', 'or', 'file', 'files', 'help', 'app', 'plan', 'search', 'coordinator', 'verify', 'applied', 'chosen', 'failed', 'move', 'never', 'resolve', 'self', 'context usage', 'navigation', 'suggestions', 'recommended', 'days', 'arguments', 'output', 'result', 'response', 'input', 'parameters', 'folder', 'drive', 'steps', 'step', 'automation']);
-    for (const [k, v] of map.entries()) {
-        const lowerK = k.toLowerCase();
-        if (LOWER_WORDS_EXCLUDE.has(lowerK) && k !== lowerK) {
-            continue;
+
+    function getOrBuildLocaleDict(loc) {
+        if (dictCache[loc]) return dictCache[loc];
+        const m = new Map();
+        const lm = new Map();
+        for (const [k, v] of Object.entries(DICT_SC)) {
+            m.set(k, v);
         }
-        lowerMap.set(lowerK, v);
+        if (loc === 'zh-TW') {
+            for (const [k, v] of Object.entries(DICT_TW_DIFF)) {
+                m.set(k, v);
+            }
+        }
+        const brandTranslatedVal = m.has('Antigravity') ? m.get('Antigravity') : null;
+        for (const [k, v] of m.entries()) {
+            const lowerK = k.toLowerCase();
+            if (LOWER_WORDS_EXCLUDE.has(lowerK) && k !== lowerK) {
+                continue;
+            }
+            lm.set(lowerK, v);
+        }
+        const le = Array.from(m.entries())
+            .filter(([k]) => k.length > 15 && k.includes(' '))
+            .sort((a, b) => b[0].length - a[0].length)
+            .map(([k, v]) => [k, v, k.toLowerCase()]);
+        const entry = { map: m, lowerMap: lm, longEntries: le, brandTranslatedVal };
+        dictCache[loc] = entry;
+        return entry;
     }
 
-    const longEntries = Array.from(map.entries())
-        .filter(([k]) => k.length > 15 && k.includes(' '))
-        .sort((a, b) => b[0].length - a[0].length)
-        .map(([k, v]) => [k, v, k.toLowerCase()]);
+    function rebuildDictionaries() {
+        USE_TW = (activeLocale === 'zh-TW');
+        EXACT_DYNAMIC_CACHE.clear();
+        if (safeMode || activeLocale === 'en') {
+            map = EMPTY_MAP;
+            lowerMap = EMPTY_MAP;
+            longEntries = EMPTY_LIST;
+            return;
+        }
+        const cached = getOrBuildLocaleDict(USE_TW ? 'zh-TW' : 'zh-CN');
+        map = cached.map;
+        lowerMap = cached.lowerMap;
+        longEntries = cached.longEntries;
+        if (activeBrandTitle === 'english') {
+            map.delete('Antigravity');
+            lowerMap.delete('antigravity');
+        } else if (activeBrandTitle === 'hidden') {
+            map.set('Antigravity', '');
+            lowerMap.set('antigravity', '');
+        } else if (cached.brandTranslatedVal !== null) {
+            map.set('Antigravity', cached.brandTranslatedVal);
+            lowerMap.set('antigravity', cached.brandTranslatedVal);
+        }
+    }
+    rebuildDictionaries();
+
+    const originalTextValues = new WeakMap();
+    const originalAttrValues = new WeakMap();
+    const createdAuxNodes = new WeakSet();
     const translatedValues = new WeakMap();
     const translatedAttrValues = new WeakMap();
-    const unchangedTextValues = new WeakMap();
-    const longMissCache = new WeakMap();
-    const originalParentTexts = new WeakMap();
+    let unchangedTextValues = new WeakMap();
+    let longMissCache = new WeakMap();
+    let originalParentTexts = new WeakMap();
     const dfsParentTexts = new WeakMap();
+
+    // 仅追踪实际改写过的少量 UI 节点，切换语言时 O(已翻译节点数) 瞬间还原，避免遍历整棵长对话 DOM 树
+    const trackedTextNodes = new Set();
+    const trackedAttrElements = new Set();
+    const trackedCollapsedGaps = new Set();
+    const trackedAuxNodes = new Set();
+
+    function pruneDisconnectedSet(set, limit) {
+        if (set.size <= limit) return;
+        for (const item of set) {
+            if (!item || !item.isConnected) set.delete(item);
+        }
+    }
+
+    function applyTranslatedText(node, newText) {
+        if (!node || node.nodeType !== Node.TEXT_NODE) return;
+        const cur = node.nodeValue;
+        if (!originalTextValues.has(node)) {
+            originalTextValues.set(node, cur);
+        }
+        unchangedTextValues.delete(node);
+        translatedValues.set(node, newText);
+        trackedTextNodes.add(node);
+        if (trackedTextNodes.size > 5000) pruneDisconnectedSet(trackedTextNodes, 5000);
+        if (cur !== newText) {
+            node.nodeValue = newText;
+        }
+    }
+
+    function applyTranslatedAttr(el, attr, newVal) {
+        if (!el || !attr) return;
+        const curVal = el.getAttribute ? el.getAttribute(attr) : null;
+        let origMap = originalAttrValues.get(el);
+        if (!origMap) {
+            origMap = Object.create(null);
+            originalAttrValues.set(el, origMap);
+        }
+        if (!Object.prototype.hasOwnProperty.call(origMap, attr)) {
+            origMap[attr] = curVal;
+        }
+        let attrMap = translatedAttrValues.get(el);
+        if (!attrMap) {
+            attrMap = Object.create(null);
+            translatedAttrValues.set(el, attrMap);
+        }
+        attrMap[attr] = newVal;
+        trackedAttrElements.add(el);
+        if (trackedAttrElements.size > 3000) pruneDisconnectedSet(trackedAttrElements, 3000);
+        el.setAttribute(attr, newVal);
+        if (attr === 'placeholder' && 'placeholder' in el && el.placeholder !== newVal) {
+            el.placeholder = newVal;
+        }
+    }
 
     // 轻量级安全隔离：跳过脚本、样式、代码块(pre/code)
     const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'PRE', 'CODE']);
@@ -605,18 +717,14 @@
         if (tNodes.length === 1) {
             if (norm(tNodes[0].nodeValue) !== norm(el.textContent || '')) return false;
             if (tNodes[0].nodeValue !== newText) {
-                tNodes[0].nodeValue = newText;
-                translatedValues.set(tNodes[0], newText);
+                applyTranslatedText(tNodes[0], newText);
             }
             return true;
         }
         if (elChildrenCount === 0) {
             for (let i = 0; i < tNodes.length; i++) {
                 const targetVal = i === 0 ? newText : '';
-                if (tNodes[i].nodeValue !== targetVal) {
-                    tNodes[i].nodeValue = targetVal;
-                }
-                translatedValues.set(tNodes[i], targetVal);
+                applyTranslatedText(tNodes[i], targetVal);
             }
             return true;
         }
@@ -2304,7 +2412,6 @@
         }],
     ];
 
-    const EXACT_DYNAMIC_CACHE = new Map();
     const MAX_EXACT_DYNAMIC_CACHE = 8000;
 
     function exactDynamicCacheSet(key, val) {
@@ -2321,13 +2428,13 @@
         if (!t || !HAS_LATIN_RE.test(t)) return null;
         if (EXACT_DYNAMIC_CACHE.has(t)) return EXACT_DYNAMIC_CACHE.get(t);
         let res = translateUsageText(t);
-        if (!res) res = translateWithShortcut(t);
-        if (!res && map.has(t)) res = map.get(t);
-        if (!res) {
+        if (res === null || res === undefined) res = translateWithShortcut(t);
+        if ((res === null || res === undefined) && map.has(t)) res = map.get(t);
+        if (res === null || res === undefined) {
             const lower = t.toLowerCase();
             if (lowerMap.has(lower)) res = lowerMap.get(lower);
         }
-        if (!res) {
+        if (res === null || res === undefined) {
             for (const [regex, replacer] of DYNAMIC_RULES) {
                 if (regex.test(t)) {
                     res = t.replace(regex, replacer);
@@ -2335,7 +2442,7 @@
                 }
             }
         }
-        const out = res || null;
+        const out = (res !== null && res !== undefined) ? res : null;
         if (out !== null || t.length <= 200) {
             exactDynamicCacheSet(t, out);
         }
@@ -3270,6 +3377,7 @@
     }
 
     function translateElementAttributes(node, skipIsolationCheck = false, onlyAttrs = null) {
+        if (safeMode || activeLocale === 'en') return;
         if (!node || node.nodeType !== Node.ELEMENT_NODE || typeof node.getAttribute !== 'function') return;
         const tag = node.tagName.toUpperCase();
         if (SKIP_TAGS.has(tag)) return;
@@ -3349,16 +3457,7 @@
                 }
                 newAttr = keepSourceEllipsis(v, newAttr);
                 if (newAttr && newAttr !== v) {
-                    let attrMap = translatedAttrValues.get(node);
-                    if (!attrMap) {
-                        attrMap = Object.create(null);
-                        translatedAttrValues.set(node, attrMap);
-                    }
-                    attrMap[attr] = newAttr;
-                    node.setAttribute(attr, newAttr);
-                    if (attr === 'placeholder' && 'placeholder' in node && node.placeholder !== newAttr) {
-                        node.placeholder = newAttr;
-                    }
+                    applyTranslatedAttr(node, attr, newAttr);
                 }
             }
         }
@@ -3457,12 +3556,14 @@
         if (cjkGapShouldCollapse(gap)) {
             if (gap.nodeValue) {
                 collapsedGaps.set(gap, gap.nodeValue);
+                trackedCollapsedGaps.add(gap);
                 translatedValues.set(gap, '');
                 gap.nodeValue = '';
             }
         } else if (!gap.nodeValue && collapsedGaps.has(gap)) {
             const original = collapsedGaps.get(gap);
             collapsedGaps.delete(gap);
+            trackedCollapsedGaps.delete(gap);
             translatedValues.delete(gap);
             gap.nodeValue = original;
         }
@@ -3531,8 +3632,7 @@
         if (!base || translatedValues.get(node) !== node.nodeValue || isCodeOrEditor(node)) return;
         const out = adaptEdgeSpaces(node, base);
         if (out !== node.nodeValue) {
-            translatedValues.set(node, out);
-            node.nodeValue = out;
+            applyTranslatedText(node, out);
         }
     }
 
@@ -3623,7 +3723,7 @@
 
     function translateNode(node, ancestorChecked = false) {
         try {
-            if (!node) return;
+            if (!node || safeMode || activeLocale === 'en') return;
             if (isSubframeWindow() && !isBuiltInSidecarDocument()) return;
 
             if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
@@ -3661,18 +3761,15 @@
                         for (const tc of textChildren) {
                             const v = tc.nodeValue;
                             if (v === 'Show ' || norm(v) === 'Show') {
-                                tc.nodeValue = USE_TW ? '顯示另外 ' : '显示另外 ';
-                                translatedValues.set(tc, tc.nodeValue);
+                                applyTranslatedText(tc, USE_TW ? '顯示另外 ' : '显示另外 ');
                             } else if (/^more(\.\.\.|…)?$/i.test(v.trim())) {
-                                tc.nodeValue = (USE_TW ? ' 個' : ' 个') + (v.trim().match(/^more(\.\.\.|…)?$/i)[1] || '');
-                                translatedValues.set(tc, tc.nodeValue);
+                                applyTranslatedText(tc, (USE_TW ? ' 個' : ' 个') + (v.trim().match(/^more(\.\.\.|…)?$/i)[1] || ''));
                             }
                         }
                     } else if (textChildren.length === 1 && node.childNodes.length === 1) {
                         const m = elText.match(/^Show\s+(\d+)\s+more(\.\.\.|…)?$/i);
                         if (m) {
-                            textChildren[0].nodeValue = (USE_TW ? ('顯示另外 ' + m[1] + ' 個') : ('显示另外 ' + m[1] + ' 个')) + (m[2] || '');
-                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                            applyTranslatedText(textChildren[0], (USE_TW ? ('顯示另外 ' + m[1] + ' 個') : ('显示另外 ' + m[1] + ' 个')) + (m[2] || ''));
                         }
                     }
                 }
@@ -3683,8 +3780,7 @@
                     for (const tc of textChildren) {
                         const v = tc.nodeValue;
                         if (v === 'Use ' || norm(v) === 'Use') {
-                            tc.nodeValue = '使用 ';
-                            translatedValues.set(tc, tc.nodeValue);
+                            applyTranslatedText(tc, '使用 ');
                         }
                     }
                 }
@@ -3718,9 +3814,10 @@
                 if (elText && /^Get Anything Done with\s+(.+)$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2 && norm(textChildren[0].nodeValue) === 'Get Anything Done with') {
-                        textChildren[0].nodeValue = USE_TW ? '使用 ' : '用 ';
-                        translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        applyTranslatedText(textChildren[0], USE_TW ? '使用 ' : '用 ');
                         const suffixNode = document.createTextNode(' 搞定一切');
+                        createdAuxNodes.add(suffixNode);
+                        trackedAuxNodes.add(suffixNode);
                         translatedValues.set(suffixNode, suffixNode.nodeValue);
                         node.appendChild(suffixNode);
                     }
@@ -3732,11 +3829,9 @@
                     for (const tc of textChildren) {
                         const n = norm(tc.nodeValue);
                         if (n === 'Available for') {
-                            tc.nodeValue = USE_TW ? '適用於 ' : '适用于 ';
-                            translatedValues.set(tc, tc.nodeValue);
+                            applyTranslatedText(tc, USE_TW ? '適用於 ' : '适用于 ');
                         } else if (n === 'project') {
-                            tc.nodeValue = USE_TW ? ' 專案' : ' 项目';
-                            translatedValues.set(tc, tc.nodeValue);
+                            applyTranslatedText(tc, USE_TW ? ' 專案' : ' 项目');
                         }
                     }
                 }
@@ -3748,11 +3843,9 @@
                         if (c.nodeType === Node.TEXT_NODE) {
                             const n = norm(c.nodeValue);
                             if (/^(?:Stream and control|流式传输与控制|串流傳輸與控制)$/i.test(n)) {
-                                c.nodeValue = USE_TW ? '直接在側邊面板中串流傳輸與控制 ' : '直接在侧边面板中流式传输与控制 ';
-                                translatedValues.set(c, c.nodeValue);
+                                applyTranslatedText(c, USE_TW ? '直接在側邊面板中串流傳輸與控制 ' : '直接在侧边面板中流式传输与控制 ');
                             } else if (/^directly in the side pane\.?$/i.test(n)) {
-                                c.nodeValue = '。';
-                                translatedValues.set(c, c.nodeValue);
+                                applyTranslatedText(c, '。');
                             } else if (n) {
                                 recordProtectedPluginName(node, n);
                                 if (modal) recordProtectedPluginName(modal, n);
@@ -3815,6 +3908,7 @@
                 const cachedValue = translatedValues.get(node);
                 if (cachedValue !== undefined && cachedValue !== originalVal) {
                     translatedValues.delete(node);
+                    originalTextValues.delete(node);
                     edgeSpacedBase.delete(node);
                 }
                 // 收合过的空白被 React 改成别的内容（换了分隔字或清空后再写入），不再当作可还原的空白
@@ -3837,8 +3931,7 @@
                 if (cachedValue !== originalVal) {
                     const permChoiceTrans = translatePermissionChoice(originalVal);
                     if (permChoiceTrans && permChoiceTrans !== originalVal) {
-                        translatedValues.set(node, permChoiceTrans);
-                        node.nodeValue = permChoiceTrans;
+                        applyTranslatedText(node, permChoiceTrans);
                         return;
                     }
                 }
@@ -3851,14 +3944,12 @@
                     (node.parentElement.getAttribute && node.parentElement.getAttribute('value')?.startsWith('fastpick-show-more:'))
                 )) {
                     if (originalVal === 'Show ' || norm(originalVal) === 'Show') {
-                        node.nodeValue = USE_TW ? '顯示另外 ' : '显示另外 ';
-                        translatedValues.set(node, node.nodeValue);
+                        applyTranslatedText(node, USE_TW ? '顯示另外 ' : '显示另外 ');
                         return;
                     }
                     const moreTail = originalVal.trim().match(/^more(\.\.\.|…)?$/i);
                     if (moreTail) {
-                        node.nodeValue = (USE_TW ? ' 個' : ' 个') + (moreTail[1] || '');
-                        translatedValues.set(node, node.nodeValue);
+                        applyTranslatedText(node, (USE_TW ? ' 個' : ' 个') + (moreTail[1] || ''));
                         return;
                     }
                 }
@@ -3877,24 +3968,21 @@
                 if (isSlashCommandNameNode(node, valNorm) || isSidebarPluginNameNode(node, valNorm)) return;
                 if ((valNorm === 'New' || (cachedValue === originalVal && valNorm === map.get('New'))) && isModelMenuText(node)) {
                     if (originalVal !== '新') {
-                        translatedValues.set(node, '新');
-                        node.nodeValue = '新';
+                        applyTranslatedText(node, '新');
                     }
                     return;
                 }
                 if (valNorm === 'Unavailable' && isModelMenuText(node)) {
                     const unavailLabel = USE_TW ? '無法使用' : '不可用';
                     if (originalVal !== unavailLabel) {
-                        translatedValues.set(node, unavailLabel);
-                        node.nodeValue = unavailLabel;
+                        applyTranslatedText(node, unavailLabel);
                     }
                     return;
                 }
                 if ((valNorm === 'New' || (cachedValue === originalVal && valNorm === map.get('New'))) && node.parentElement?.getAttribute?.('data-testid') === 'swarm-unread-divider') {
                     const unreadLabel = USE_TW ? '新訊息' : '新消息';
                     if (originalVal !== unreadLabel) {
-                        translatedValues.set(node, unreadLabel);
-                        node.nodeValue = unreadLabel;
+                        applyTranslatedText(node, unreadLabel);
                     }
                     return;
                 }
@@ -3909,8 +3997,7 @@
                 // 输入框底部权限预设胶囊按钮为 shrink-0 + whitespace-nowrap，双语括号译名会挤压同行的模型选择按钮，改用短标签
                 if (Object.prototype.hasOwnProperty.call(PERMISSION_PILL_LABELS, valNorm) && node.parentElement?.closest?.('[data-testid="permissions-selector-trigger"]')) {
                     const pillLabel = PERMISSION_PILL_LABELS[valNorm][USE_TW ? 1 : 0];
-                    translatedValues.set(node, pillLabel);
-                    node.nodeValue = pillLabel;
+                    applyTranslatedText(node, pillLabel);
                     return;
                 }
 
@@ -4011,9 +4098,7 @@
                         const snap = getParentText(p);
                         if (snap) originalParentTexts.set(p, snap);
                     }
-                    unchangedTextValues.delete(node);
-                    translatedValues.set(node, newVal);
-                    node.nodeValue = newVal;
+                    applyTranslatedText(node, newVal);
                 } else {
                     unchangedTextValues.set(node, originalVal);
                 }
@@ -4046,6 +4131,12 @@
 
     function flushPendingTranslations() {
         flushScheduled = false;
+        if (safeMode || activeLocale === 'en') {
+            pendingAttrNodes.clear();
+            pendingNodes.clear();
+            pendingMenuRefreshTargets.clear();
+            return;
+        }
         const attrEntries = Array.from(pendingAttrNodes.entries());
         const rawNodes = Array.from(pendingNodes);
         const menuTargets = Array.from(pendingMenuRefreshTargets);
@@ -4093,8 +4184,23 @@
         }
     }
 
+    const isInsideSettingsCard = (n) => {
+        if (!n) return false;
+        const el = n.nodeType === Node.ELEMENT_NODE ? n : n.parentElement;
+        if (!el) return false;
+        if (el.id === 'ag-cn-settings-card') return true;
+        return typeof el.closest === 'function' && Boolean(el.closest('#ag-cn-settings-card'));
+    };
+
     const observer = typeof MutationObserver === 'function' ? new MutationObserver(mutations => {
+        if (safeMode) return;
+        let sawStructuralMutation = false;
         for (const m of mutations) {
+            if (isInsideSettingsCard(m.target)) continue;
+            if (m.type === 'childList') {
+                sawStructuralMutation = true;
+            }
+            if (activeLocale === 'en') continue;
             if (m.type === 'childList') {
                 if (m.removedNodes && m.removedNodes.length > 0) {
                     originalParentTexts.delete(m.target);
@@ -4104,6 +4210,9 @@
                 for (const n of m.addedNodes) pendingNodes.add(n);
             } else if (m.type === 'characterData') {
                 if (m.target.nodeValue !== translatedValues.get(m.target)) {
+                    originalTextValues.delete(m.target);
+                    translatedValues.delete(m.target);
+                    edgeSpacedBase.delete(m.target);
                     unchangedTextValues.delete(m.target);
                     if (m.target.parentElement) {
                         originalParentTexts.delete(m.target.parentElement);
@@ -4118,6 +4227,13 @@
                     const lastAttrs = translatedAttrValues.get(m.target);
                     const curVal = m.target.getAttribute ? m.target.getAttribute(m.attributeName) : null;
                     if (!lastAttrs || lastAttrs[m.attributeName] !== curVal) {
+                        const origAttrs = originalAttrValues.get(m.target);
+                        if (origAttrs && Object.prototype.hasOwnProperty.call(origAttrs, m.attributeName)) {
+                            delete origAttrs[m.attributeName];
+                        }
+                        if (lastAttrs && Object.prototype.hasOwnProperty.call(lastAttrs, m.attributeName)) {
+                            delete lastAttrs[m.attributeName];
+                        }
                         let attrSet = pendingAttrNodes.get(m.target);
                         if (!attrSet) {
                             attrSet = new Set();
@@ -4134,6 +4250,12 @@
                 }
             }
         }
+        if (sawStructuralMutation && ipcRenderer && !isSubframeWindow() && typeof scheduleAppearanceCardProbe === 'function') {
+            scheduleAppearanceCardProbe();
+        }
+        if (activeLocale === 'en') {
+            return;
+        }
         if (pendingNodes.size > 0 || pendingAttrNodes.size > 0 || pendingMenuRefreshTargets.size > 0) {
             scheduleMutationFlush();
         }
@@ -4148,15 +4270,177 @@
         observedRoots.add(root);
     }
 
+    function restoreAllTracked() {
+        for (const aux of trackedAuxNodes) {
+            createdAuxNodes.delete(aux);
+            if (aux && aux.parentNode) {
+                try { aux.parentNode.removeChild(aux); } catch (e) {}
+            }
+        }
+        trackedAuxNodes.clear();
+
+        for (const gap of trackedCollapsedGaps) {
+            if (gap && collapsedGaps.has(gap)) {
+                const origGap = collapsedGaps.get(gap);
+                if (gap.nodeValue === '') gap.nodeValue = origGap;
+                collapsedGaps.delete(gap);
+                translatedValues.delete(gap);
+            }
+        }
+        trackedCollapsedGaps.clear();
+
+        for (const node of trackedTextNodes) {
+            if (!node) continue;
+            if (originalTextValues.has(node)) {
+                const origText = originalTextValues.get(node);
+                if (translatedValues.get(node) === node.nodeValue) {
+                    node.nodeValue = origText;
+                }
+                originalTextValues.delete(node);
+                translatedValues.delete(node);
+                edgeSpacedBase.delete(node);
+            }
+        }
+        trackedTextNodes.clear();
+
+        for (const el of trackedAttrElements) {
+            if (!el) continue;
+            const origAttrs = originalAttrValues.get(el);
+            const lastAttrs = translatedAttrValues.get(el);
+            if (origAttrs) {
+                for (const attr of Object.keys(origAttrs)) {
+                    const origVal = origAttrs[attr];
+                    if (lastAttrs && el.getAttribute && el.getAttribute(attr) === lastAttrs[attr]) {
+                        if (origVal === null || origVal === undefined) {
+                            el.removeAttribute(attr);
+                        } else {
+                            el.setAttribute(attr, origVal);
+                            if (attr === 'placeholder' && 'placeholder' in el) {
+                                el.placeholder = origVal;
+                            }
+                        }
+                    }
+                }
+                originalAttrValues.delete(el);
+                translatedAttrValues.delete(el);
+            }
+        }
+        trackedAttrElements.clear();
+
+        // O(1) 清空未命中缓存与父文本快照，无需遍历整棵长对话 DOM 树
+        unchangedTextValues = new WeakMap();
+        longMissCache = new WeakMap();
+        originalParentTexts = new WeakMap();
+    }
+
+    const onPrefsChangedHooks = [];
+
+    function applyRuntimePrefs(nextPrefs) {
+        if (!nextPrefs || typeof nextPrefs !== 'object') return;
+        let changed = false;
+        if (nextPrefs.locale === 'zh-CN' || nextPrefs.locale === 'zh-TW' || nextPrefs.locale === 'en') {
+            if (activeLocale !== nextPrefs.locale) {
+                activeLocale = nextPrefs.locale;
+                changed = true;
+            }
+        }
+        if (nextPrefs.brandTitle === 'english' || nextPrefs.brandTitle === 'hidden' || nextPrefs.brandTitle === 'translated') {
+            if (activeBrandTitle !== nextPrefs.brandTitle) {
+                activeBrandTitle = nextPrefs.brandTitle;
+                changed = true;
+            }
+        }
+        if (typeof nextPrefs.safeMode === 'boolean' && safeMode !== nextPrefs.safeMode) {
+            safeMode = nextPrefs.safeMode;
+            changed = true;
+        }
+        if (!changed) return;
+
+        try { restoreAllTracked(); } catch (e) {}
+        pendingNodes.clear();
+        pendingAttrNodes.clear();
+        pendingMenuRefreshTargets.clear();
+        rebuildDictionaries();
+        const rootTarget = typeof document !== 'undefined' ? (document.body || document.documentElement) : null;
+        if (rootTarget && !safeMode && activeLocale !== 'en') {
+            try {
+                observeRoot(rootTarget);
+                if (!isSubframeWindow() || isBuiltInSidecarDocument()) {
+                    if (isSubframeWindow()) subframeActivated = true;
+                    translateNode(rootTarget);
+                }
+            } catch (e) {}
+        }
+        if (observer && typeof observer.takeRecords === 'function') {
+            try { observer.takeRecords(); } catch (e) {}
+        }
+        for (const hook of onPrefsChangedHooks) {
+            try { hook(); } catch (e) {}
+        }
+    }
+
+    let ipcRenderer = null;
+    try {
+        if (typeof require === 'function') {
+            const electronMod = require('electron');
+            if (electronMod && electronMod.ipcRenderer && typeof electronMod.ipcRenderer.invoke === 'function') {
+                ipcRenderer = electronMod.ipcRenderer;
+            }
+        }
+    } catch (e) {}
+
+    let healthProbeScheduled = false;
+    function scheduleHealthProbe() {
+        if (healthProbeScheduled || !ipcRenderer || safeMode) return;
+        healthProbeScheduled = true;
+        setTimeout(() => {
+            if (safeMode || typeof document === 'undefined' || !document.body) return;
+            try {
+                const p = ipcRenderer.invoke('ag-cn:mark-healthy');
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (e) {}
+        }, 1500);
+    }
+
+    if (ipcRenderer) {
+        // 严禁向 window 暴露 IPC 桥接对象；主窗口仅在 preload 闭包内监听主进程广播
+        if (typeof ipcRenderer.on === 'function') {
+            ipcRenderer.on('ag-cn:prefs-changed', (_event, nextPrefs) => {
+                applyRuntimePrefs(nextPrefs);
+            });
+        }
+        try {
+            const p = ipcRenderer.invoke('ag-cn:get-state');
+            if (p && typeof p.then === 'function') {
+                p.then((state) => {
+                    if (state && typeof state === 'object') {
+                        applyRuntimePrefs({
+                            locale: state.locale,
+                            brandTitle: state.brandTitle,
+                            safeMode: Boolean(state.safeMode)
+                        });
+                    }
+                }).catch(() => {});
+            }
+        } catch (e) {}
+    } else if (typeof window !== 'undefined') {
+        // 非 preload 环境（如 Sidecar iframe）挂载只读切换入口，供主进程 frame.executeJavaScript 广播调用
+        window.__agCnApplyPrefs = applyRuntimePrefs;
+    }
+
     const startEngine = () => {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined' || safeMode) return;
         const target = document.body || document.documentElement;
         if (target) {
             try {
                 observeRoot(target);
-                if (!isSubframeWindow() || isBuiltInSidecarDocument()) {
+                if (activeLocale !== 'en' && (!isSubframeWindow() || isBuiltInSidecarDocument())) {
                     if (isSubframeWindow()) subframeActivated = true;
                     translateNode(target);
+                }
+                scheduleHealthProbe();
+                if (typeof scheduleAppearanceCardProbe === 'function') {
+                    scheduleAppearanceCardProbe();
                 }
             } catch (e) {}
         }
@@ -4164,6 +4448,576 @@
     if (typeof window !== 'undefined') {
         window.__agCnRuntimeStart = startEngine;
     }
+
+    // ==========================================
+    // Phase 5: Settings -> Appearance 控制卡片 UI（仅主窗口 preload 且非安全模式激活）
+    // ==========================================
+    const APPEARANCE_CARD_ID = 'ag-cn-settings-card';
+    const NOTIFY_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+    let cardState = null;
+    let cardStatusText = '';
+    let cardStatusIsError = false;
+    let cardTerminalHint = '';
+    let cardBusy = false;
+    let cardProbeTimer = null;
+    let lastSilentNotifyAt = 0;
+
+    const CARD_COPY = {
+        'zh-CN': {
+            sectionTitle: '汉化与语言 (Antigravity CN)',
+            langLabel: '界面语言',
+            langDesc: '实时切换界面、菜单、托盘与伴生面板语言（免重启）。',
+            brandLabel: '左上角品牌名',
+            brandDesc: '控制窗口顶部 Antigravity 品牌标题的显示方式。',
+            brandEnglish: '显示英文 Antigravity',
+            brandHidden: '隐藏',
+            brandTranslated: '显示中文',
+            policyLabel: '汉化包更新策略',
+            policyDesc: '默认仅手动检查，保持零后台联网；需要时可按需检查或随客户端联动更新。',
+            policyManual: '仅手动检查（推荐·稳健）',
+            policyNotify: '仅提示新版本',
+            policyAuto: '随客户端自动更新',
+            versionLabel: '汉化包版本与更新',
+            runningPrefix: '当前运行 v',
+            stagedPrefix: '已就绪待重启 v',
+            btnCheck: '检查更新',
+            btnDownload: '下载并更新',
+            btnApplyRestart: '重启并应用',
+            btnTerminalHint: '查看终端安装指引',
+            btnRollback: '回滚上一版',
+            btnOpen: '打开',
+            repoDirLabel: '汉化包目录：',
+            installDirLabel: '客户端目录：',
+            transportLabel: '更新通道：',
+            protectHint: '更新自动跳过 proxy_config 与个人偏好',
+            checking: '正在检查更新…',
+            downloading: '正在下载并校验更新包…',
+            rollingBack: '正在回滚至上一版本…',
+            applying: '正在退出并应用新版汉化…',
+            upToDate: '当前已是最新版本',
+            newFound: '发现新版本 v',
+            stagedOk: '新版已下载就绪，重启后生效',
+            rollbackOk: '已回滚至上一版本 v',
+            terminalPrefix: '请在终端运行：'
+        },
+        'zh-TW': {
+            sectionTitle: '漢化與語言 (Antigravity CN)',
+            langLabel: '介面語言',
+            langDesc: '即時切換介面、選單、系統匣與伴生面板語言（免重啟）。',
+            brandLabel: '左上角品牌名稱',
+            brandDesc: '控制視窗頂部 Antigravity 品牌標題的顯示方式。',
+            brandEnglish: '顯示英文 Antigravity',
+            brandHidden: '隱藏',
+            brandTranslated: '顯示中文',
+            policyLabel: '漢化包更新原則',
+            policyDesc: '預設僅手動檢查，保持零背景連線；需要時可手動檢查或隨用戶端自動更新。',
+            policyManual: '僅手動檢查（推薦·穩健）',
+            policyNotify: '僅提示新版本',
+            policyAuto: '隨用戶端自動更新',
+            versionLabel: '漢化包版本與更新',
+            runningPrefix: '目前執行 v',
+            stagedPrefix: '已就緒待重啟 v',
+            btnCheck: '檢查更新',
+            btnDownload: '下載並更新',
+            btnApplyRestart: '重新啟動並套用',
+            btnTerminalHint: '檢視終端機安裝指引',
+            btnRollback: '復原上一版',
+            btnOpen: '開啟',
+            repoDirLabel: '漢化包目錄：',
+            installDirLabel: '用戶端目錄：',
+            transportLabel: '更新通道：',
+            protectHint: '更新自動跳過 proxy_config 與個人偏好設定',
+            checking: '正在檢查更新…',
+            downloading: '正在下載並驗證更新包…',
+            rollingBack: '正在復原至上一版本…',
+            applying: '正在結束並套用新版漢化…',
+            upToDate: '目前已是最新版本',
+            newFound: '發現新版本 v',
+            stagedOk: '新版已下載就緒，重新啟動後生效',
+            rollbackOk: '已復原至上一版本 v',
+            terminalPrefix: '請在終端機執行：'
+        },
+        'en': {
+            sectionTitle: 'Language & Localization (Antigravity CN)',
+            langLabel: 'Interface Language',
+            langDesc: 'Switch UI, native menu, tray, and sidecar language immediately without restarting.',
+            brandLabel: 'Top-Left Brand Title',
+            brandDesc: 'Control how the Antigravity title is displayed (applies immediately).',
+            brandEnglish: 'Show Antigravity',
+            brandHidden: 'Hide',
+            brandTranslated: 'Show Chinese',
+            policyLabel: 'Localization Update Policy',
+            policyDesc: 'Manual by default (zero background network traffic).',
+            policyManual: 'Manual only (Recommended)',
+            policyNotify: 'Notify on new version',
+            policyAuto: 'Auto-update with client',
+            versionLabel: 'Pack Version & Updates',
+            runningPrefix: 'Running v',
+            stagedPrefix: 'Ready to apply v',
+            btnCheck: 'Check Updates',
+            btnDownload: 'Download & Update',
+            btnApplyRestart: 'Restart & Apply',
+            btnTerminalHint: 'View Terminal Instructions',
+            btnRollback: 'Rollback Previous',
+            btnOpen: 'Open',
+            repoDirLabel: 'Pack folder: ',
+            installDirLabel: 'App folder: ',
+            transportLabel: 'Transport: ',
+            protectHint: 'Updates automatically skip proxy_config and personal preferences',
+            checking: 'Checking for updates…',
+            downloading: 'Downloading and verifying update bundle…',
+            rollingBack: 'Rolling back to previous version…',
+            applying: 'Restarting to apply update…',
+            upToDate: 'Already up to date',
+            newFound: 'New version available: v',
+            stagedOk: 'Update staged. Restart to apply.',
+            rollbackOk: 'Rolled back to v',
+            terminalPrefix: 'Run in terminal: '
+        }
+    };
+
+    function getCardCopy() {
+        return CARD_COPY[activeLocale] || CARD_COPY['zh-CN'];
+    }
+
+    const APP_SETTINGS_TITLE_RE = /^(?:Application|App Settings|App|应用设置|應用程式設定|應用設定)$/i;
+
+    function findAppSettingsContainer() {
+        if (typeof document === 'undefined' || !document.body) return null;
+        const headings = document.querySelectorAll ? document.querySelectorAll('h1, h2') : [];
+        for (const h of headings) {
+            const txt = norm(h.textContent || '');
+            if (!APP_SETTINGS_TITLE_RE.test(txt)) continue;
+            let cur = h;
+            for (let depth = 0; cur && depth < 5; depth++, cur = cur.parentElement) {
+                const next = cur.nextElementSibling;
+                if (!next || next.nodeType !== Node.ELEMENT_NODE) continue;
+                const cls = String(next.className || '');
+                const hasCard = Boolean(next.querySelector && next.querySelector('.agy-card'));
+                if (hasCard || cls.includes('flex-col')) {
+                    return next;
+                }
+            }
+        }
+        return null;
+    }
+
+    function createPillButton(text, active, disabled, onClick) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = text;
+        btn.disabled = Boolean(disabled);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.style.cssText = [
+            'padding:4px 10px',
+            'font-size:12px',
+            'line-height:1.4',
+            'border-radius:6px',
+            'border:1px solid currentColor',
+            'border-color:' + (active ? 'var(--ring, rgba(99,102,241,0.75))' : 'var(--border, rgba(128,128,128,0.35))'),
+            'background:' + (active ? 'rgba(99,102,241,0.16)' : 'transparent'),
+            'color:inherit',
+            'font-weight:' + (active ? '600' : '400'),
+            'cursor:' + (disabled ? 'not-allowed' : 'pointer'),
+            'opacity:' + (disabled ? '0.6' : '1')
+        ].join(';');
+        btn.addEventListener('click', onClick);
+        return btn;
+    }
+
+    function buildSettingRow(label, desc, rightNode) {
+        const row = document.createElement('div');
+        row.className = 'py-2 px-3 w-full bg-transparent flex justify-between gap-4 items-center';
+        const left = document.createElement('div');
+        left.className = 'min-w-0 flex-1 flex flex-col gap-0.5';
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'flex min-w-0 items-center gap-1.5';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'min-w-0';
+        titleEl.textContent = label;
+        titleWrap.appendChild(titleEl);
+        left.appendChild(titleWrap);
+        if (desc) {
+            const descEl = document.createElement('span');
+            descEl.className = 'text-sm text-muted-foreground whitespace-pre-wrap';
+            descEl.textContent = desc;
+            left.appendChild(descEl);
+        }
+        row.appendChild(left);
+        if (rightNode) {
+            const rightWrap = document.createElement('div');
+            rightWrap.className = 'shrink-0';
+            rightWrap.appendChild(rightNode);
+            row.appendChild(rightWrap);
+        }
+        return row;
+    }
+
+    function maybeTriggerSilentNotifyCheck(st) {
+        if (!ipcRenderer || !st || st.updatePolicy !== 'notify' || safeMode) return;
+        const now = Date.now();
+        const lastTs = Math.max(
+            lastSilentNotifyAt,
+            st.lastCheckedAt ? (Date.parse(st.lastCheckedAt) || 0) : 0
+        );
+        if (lastTs > 0 && (now - lastTs) < NOTIFY_COOLDOWN_MS) return;
+        lastSilentNotifyAt = now;
+        try {
+            Promise.resolve(ipcRenderer.invoke('ag-cn:check-update')).then((res) => {
+                if (res && res.ok && res.hasUpdate && res.remoteVersion) {
+                    if (cardState) {
+                        cardState.lastKnownRemoteVersion = res.remoteVersion;
+                        cardState.lastCheckedAt = new Date().toISOString();
+                    }
+                    cardStatusIsError = false;
+                    cardStatusText = getCardCopy().newFound + res.remoteVersion + (res.notes ? (' — ' + res.notes) : '');
+                    renderAppearanceCard();
+                }
+            }).catch(() => {});
+        } catch (e) {}
+    }
+
+    function renderAppearanceCard() {
+        if (typeof document === 'undefined' || !ipcRenderer || isSubframeWindow()) return;
+        const existing = document.getElementById(APPEARANCE_CARD_ID);
+        if (safeMode) {
+            if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+            return;
+        }
+        const bodyContainer = findAppSettingsContainer();
+        if (!bodyContainer) {
+            if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+            return;
+        }
+
+        let container = existing;
+        if (!container) {
+            container = document.createElement('div');
+            container.id = APPEARANCE_CARD_ID;
+            container.setAttribute('data-ag-cn-card', '1');
+            container.setAttribute('translate', 'no');
+            container.className = 'notranslate space-y-2';
+            bodyContainer.insertBefore(container, bodyContainer.firstChild);
+        } else if (container.parentElement !== bodyContainer) {
+            bodyContainer.insertBefore(container, bodyContainer.firstChild);
+        }
+
+        const copy = getCardCopy();
+        const st = cardState || {
+            runningVersion: PACK_VERSION,
+            repoVersion: PACK_VERSION,
+            stagedVersion: null,
+            locale: activeLocale,
+            brandTitle: activeBrandTitle,
+            updatePolicy: 'manual',
+            safeMode: false,
+            repoRoot: '',
+            installDir: '',
+            platform: '',
+            canAutoRestartApply: false,
+            transportSummary: 'direct',
+            hasRollback: false,
+            lastKnownRemoteVersion: null,
+            lastCheckedAt: null
+        };
+
+        container.textContent = '';
+
+        // 严格复用 Antigravity 原生 uU 分组标题结构（非加粗，与「通用常规」「远程控制」字重字号完全一致）
+        const headerBlock = document.createElement('div');
+        headerBlock.className = 'flex flex-col gap-1';
+        const headerRow = document.createElement('div');
+        headerRow.className = 'flex items-center justify-between';
+        const headerInner = document.createElement('div');
+        headerInner.className = 'flex items-center gap-1.5';
+        const header = document.createElement('h3');
+        header.className = 'm-0 font-medium';
+        header.textContent = copy.sectionTitle;
+        headerInner.appendChild(header);
+        headerRow.appendChild(headerInner);
+        headerBlock.appendChild(headerRow);
+        container.appendChild(headerBlock);
+
+        const cardWrap = document.createElement('div');
+        const card = document.createElement('div');
+        card.className = 'agy-card bg-transparent rounded-xl border border-border overflow-hidden divide-y divide-border';
+
+        // 1. 界面语言（0ms 乐观热切，后台同步主进程与托盘/菜单/Sidecar）
+        const langBtns = document.createElement('div');
+        langBtns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+        for (const [locVal, locText] of [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['en', 'English (Original)']]) {
+            langBtns.appendChild(createPillButton(locText, st.locale === locVal, cardBusy, () => {
+                if (activeLocale === locVal) return;
+                if (cardState) cardState.locale = locVal;
+                applyRuntimePrefs({ locale: locVal });
+                Promise.resolve(ipcRenderer.invoke('ag-cn:set-prefs', { locale: locVal })).then((res) => {
+                    if (res && res.state) cardState = res.state;
+                }).catch(() => {});
+            }));
+        }
+        card.appendChild(buildSettingRow(copy.langLabel, copy.langDesc, langBtns));
+
+        // 2. 左上角品牌名（0ms 乐观热切）
+        const brandBtns = document.createElement('div');
+        brandBtns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+        for (const [bVal, bText] of [
+            ['english', copy.brandEnglish],
+            ['hidden', copy.brandHidden],
+            ['translated', copy.brandTranslated]
+        ]) {
+            brandBtns.appendChild(createPillButton(bText, st.brandTitle === bVal, cardBusy, () => {
+                if (activeBrandTitle === bVal) return;
+                if (cardState) cardState.brandTitle = bVal;
+                applyRuntimePrefs({ brandTitle: bVal });
+                Promise.resolve(ipcRenderer.invoke('ag-cn:set-prefs', { brandTitle: bVal })).then((res) => {
+                    if (res && res.state) cardState = res.state;
+                }).catch(() => {});
+            }));
+        }
+        card.appendChild(buildSettingRow(copy.brandLabel, copy.brandDesc, brandBtns));
+
+        // 3. 更新策略
+        const policySelect = document.createElement('select');
+        policySelect.setAttribute('data-ag-cn-control', 'update-policy');
+        policySelect.disabled = cardBusy;
+        policySelect.style.cssText = 'padding:4px 8px;font-size:12px;border-radius:6px;border:1px solid var(--border, rgba(128,128,128,0.35));background:transparent;color:inherit;cursor:pointer;';
+        for (const [pVal, pText] of [
+            ['manual', copy.policyManual],
+            ['notify', copy.policyNotify],
+            ['auto', copy.policyAuto]
+        ]) {
+            const opt = document.createElement('option');
+            opt.value = pVal;
+            opt.textContent = pText;
+            if (st.updatePolicy === pVal) opt.selected = true;
+            policySelect.appendChild(opt);
+        }
+        policySelect.addEventListener('change', async () => {
+            const nextPolicy = policySelect.value;
+            const res = await ipcRenderer.invoke('ag-cn:set-prefs', { updatePolicy: nextPolicy });
+            if (res && res.state) cardState = res.state;
+            renderAppearanceCard();
+        });
+        card.appendChild(buildSettingRow(copy.policyLabel, copy.policyDesc, policySelect));
+
+        // 4. 版本与操作区
+        const versionParts = [copy.runningPrefix + (st.runningVersion || PACK_VERSION)];
+        const hasStaged = Boolean(st.stagedVersion && st.stagedVersion !== st.runningVersion);
+        if (hasStaged) {
+            versionParts.push(copy.stagedPrefix + st.stagedVersion);
+        }
+        const actionWrap = document.createElement('div');
+        actionWrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+
+        actionWrap.appendChild(createPillButton(copy.btnCheck, false, cardBusy, async () => {
+            cardBusy = true;
+            cardStatusIsError = false;
+            cardStatusText = copy.checking;
+            cardTerminalHint = '';
+            renderAppearanceCard();
+            try {
+                const res = await ipcRenderer.invoke('ag-cn:check-update');
+                const fresh = await ipcRenderer.invoke('ag-cn:get-state');
+                if (fresh && typeof fresh === 'object') cardState = fresh;
+                if (res && res.ok) {
+                    cardStatusIsError = false;
+                    cardStatusText = res.hasUpdate
+                        ? (copy.newFound + res.remoteVersion + (res.notes ? (' — ' + res.notes) : ''))
+                        : (copy.upToDate + ' (v' + (res.localVersion || st.runningVersion) + ')');
+                } else {
+                    cardStatusIsError = true;
+                    cardStatusText = (res && res.error) || '检查失败';
+                }
+            } catch (e) {
+                cardStatusIsError = true;
+                cardStatusText = e && e.message ? e.message : String(e);
+            } finally {
+                cardBusy = false;
+                renderAppearanceCard();
+            }
+        }));
+
+        if (hasStaged) {
+            const primaryLabel = st.canAutoRestartApply ? copy.btnApplyRestart : copy.btnTerminalHint;
+            actionWrap.appendChild(createPillButton(primaryLabel, true, cardBusy, async () => {
+                cardBusy = true;
+                cardStatusIsError = false;
+                cardStatusText = st.canAutoRestartApply ? copy.applying : '';
+                renderAppearanceCard();
+                try {
+                    const res = await ipcRenderer.invoke('ag-cn:apply-restart');
+                    if (!res || !res.ok) {
+                        cardStatusIsError = !res?.terminalHint;
+                        cardStatusText = (res && res.error) || '';
+                        cardTerminalHint = (res && res.terminalHint) || '';
+                    }
+                } catch (e) {
+                    cardStatusIsError = true;
+                    cardStatusText = e && e.message ? e.message : String(e);
+                } finally {
+                    cardBusy = false;
+                    renderAppearanceCard();
+                }
+            }));
+        } else {
+            actionWrap.appendChild(createPillButton(copy.btnDownload, false, cardBusy, async () => {
+                cardBusy = true;
+                cardStatusIsError = false;
+                cardStatusText = copy.downloading;
+                cardTerminalHint = '';
+                renderAppearanceCard();
+                try {
+                    const res = await ipcRenderer.invoke('ag-cn:stage-update');
+                    const fresh = await ipcRenderer.invoke('ag-cn:get-state');
+                    if (fresh && typeof fresh === 'object') cardState = fresh;
+                    if (res && res.ok) {
+                        cardStatusIsError = false;
+                        if (res.alreadyLatest) {
+                            cardStatusText = copy.upToDate + ' (v' + res.version + ')';
+                        } else {
+                            cardStatusText = copy.stagedOk + ' (v' + res.version + ')';
+                            if (res.needsTerminalApply && res.terminalHint) {
+                                cardTerminalHint = res.terminalHint;
+                            }
+                        }
+                    } else {
+                        cardStatusIsError = true;
+                        cardStatusText = (res && res.error) || '更新失败';
+                    }
+                } catch (e) {
+                    cardStatusIsError = true;
+                    cardStatusText = e && e.message ? e.message : String(e);
+                } finally {
+                    cardBusy = false;
+                    renderAppearanceCard();
+                }
+            }));
+        }
+
+        if (st.hasRollback) {
+            actionWrap.appendChild(createPillButton(copy.btnRollback, false, cardBusy, async () => {
+                cardBusy = true;
+                cardStatusIsError = false;
+                cardStatusText = copy.rollingBack;
+                cardTerminalHint = '';
+                renderAppearanceCard();
+                try {
+                    const res = await ipcRenderer.invoke('ag-cn:rollback');
+                    const fresh = await ipcRenderer.invoke('ag-cn:get-state');
+                    if (fresh && typeof fresh === 'object') cardState = fresh;
+                    if (res && res.ok) {
+                        cardStatusIsError = false;
+                        cardStatusText = copy.rollbackOk + (res.restoredVersion || '');
+                    } else {
+                        cardStatusIsError = true;
+                        cardStatusText = (res && res.error) || '回滚失败';
+                    }
+                } catch (e) {
+                    cardStatusIsError = true;
+                    cardStatusText = e && e.message ? e.message : String(e);
+                } finally {
+                    cardBusy = false;
+                    renderAppearanceCard();
+                }
+            }));
+        }
+
+        card.appendChild(buildSettingRow(copy.versionLabel, versionParts.join(' · '), actionWrap));
+
+        if (cardStatusText || cardTerminalHint) {
+            const statusRow = document.createElement('div');
+            statusRow.setAttribute('data-ag-cn-status', '1');
+            statusRow.style.cssText = 'padding:8px 12px;font-size:12px;line-height:1.5;color:' + (cardStatusIsError ? '#ef4444' : 'inherit') + ';opacity:0.9;';
+            statusRow.textContent = cardStatusText + (cardTerminalHint ? (' ' + copy.terminalPrefix + cardTerminalHint) : '');
+            card.appendChild(statusRow);
+        }
+
+        // 5. 路径与通道透明区
+        const footer = document.createElement('div');
+        footer.className = 'text-muted-foreground';
+        footer.style.cssText = 'padding:8px 12px;font-size:11px;line-height:1.6;opacity:0.78;display:flex;flex-direction:column;gap:3px;';
+
+        const makePathLine = (label, value, targetKey) => {
+            const line = document.createElement('div');
+            line.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+            const span = document.createElement('span');
+            span.textContent = label + (value || '-');
+            span.style.cssText = 'word-break:break-all;';
+            line.appendChild(span);
+            if (value) {
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button';
+                openBtn.textContent = '[' + copy.btnOpen + ']';
+                openBtn.setAttribute('data-ag-cn-open', targetKey);
+                openBtn.style.cssText = 'background:transparent;border:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:11px;';
+                openBtn.addEventListener('click', () => {
+                    ipcRenderer.invoke('ag-cn:open-path', { target: targetKey }).catch(() => {});
+                });
+                line.appendChild(openBtn);
+            }
+            return line;
+        };
+
+        footer.appendChild(makePathLine(copy.repoDirLabel, st.repoRoot, 'repoRoot'));
+        footer.appendChild(makePathLine(copy.installDirLabel, st.installDir, 'installDir'));
+        const transportLine = document.createElement('div');
+        transportLine.textContent = copy.transportLabel + (st.transportSummary || 'direct');
+        footer.appendChild(transportLine);
+        const protectLine = document.createElement('div');
+        protectLine.textContent = copy.protectHint;
+        footer.appendChild(protectLine);
+
+        card.appendChild(footer);
+        cardWrap.appendChild(card);
+        container.appendChild(cardWrap);
+    }
+
+    function isCardStillInAppSettings(existing) {
+        if (!existing || !existing.isConnected || !existing.parentElement) return false;
+        const headerBlock = existing.parentElement.previousElementSibling;
+        if (!headerBlock || typeof headerBlock.querySelector !== 'function') return false;
+        const h = headerBlock.querySelector('h1, h2');
+        return Boolean(h && APP_SETTINGS_TITLE_RE.test(norm(h.textContent || '')));
+    }
+
+    function scheduleAppearanceCardProbe() {
+        if (!ipcRenderer || safeMode || isSubframeWindow() || cardProbeTimer) return;
+        // O(1) 快速路径：卡片已稳稳挂在应用设置页内且状态已加载，直接跳过，避免扫描 DOM
+        const quickExisting = typeof document !== 'undefined' ? document.getElementById(APPEARANCE_CARD_ID) : null;
+        if (cardState && isCardStillInAppSettings(quickExisting)) return;
+        cardProbeTimer = setTimeout(() => {
+            cardProbeTimer = null;
+            if (!ipcRenderer || safeMode || isSubframeWindow()) return;
+            const existing = document.getElementById(APPEARANCE_CARD_ID);
+            if (cardState && isCardStillInAppSettings(existing)) return;
+            const bodyContainer = findAppSettingsContainer();
+            if (!bodyContainer) {
+                if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+                return;
+            }
+            if (!cardState) {
+                Promise.resolve(ipcRenderer.invoke('ag-cn:get-state')).then((st) => {
+                    if (st && typeof st === 'object') {
+                        cardState = st;
+                        renderAppearanceCard();
+                        maybeTriggerSilentNotifyCheck(st);
+                    }
+                }).catch(() => {});
+            } else if (!existing || existing.parentElement !== bodyContainer) {
+                renderAppearanceCard();
+                maybeTriggerSilentNotifyCheck(cardState);
+            }
+        }, 120);
+    }
+
+    onPrefsChangedHooks.push(() => {
+        if (cardState) {
+            cardState.locale = activeLocale;
+            cardState.brandTitle = activeBrandTitle;
+            cardState.safeMode = safeMode;
+        }
+        renderAppearanceCard();
+    });
 
     if (typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.attachShadow === 'function' && !Element.prototype.attachShadow._agCnHooked) {
         const origAttachShadow = Element.prototype.attachShadow;

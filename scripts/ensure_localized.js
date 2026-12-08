@@ -36,7 +36,7 @@ const BRAND_TITLE_ALIASES = {
 };
 
 const LOG_TRANSLATIONS_TW = [
-    ['[提示] 自检启动器目前仅支持 Windows；macOS 请在更新后重新运行 双击安装中文汉化.command。', '[提示] 自檢啟動器目前僅支援 Windows；macOS 請在更新後重新執行 双击安装繁体中文.command。'],
+    ['[提示] 自检启动器目前仅支持 Windows；macOS 请在更新后重新运行 install_mac.command。', '[提示] 自檢啟動器目前僅支援 Windows；macOS 請在更新後重新執行 install_mac.command。'],
     ['[错误] 未找到 Antigravity 安装目录，可用 --install-dir 指定。', '[錯誤] 找不到 Antigravity 安裝目錄，可用 --install-dir 指定。'],
     ['[检测] 安装目录: ', '[偵測] 安裝目錄: '],
     ['[检测] 汉化状态: 已汉化（检测到本地词库或引擎已更新，需同步刷新）', '[偵測] 漢化狀態: 已漢化（偵測到本機詞庫或引擎已更新，需同步重新整理）'],
@@ -62,6 +62,8 @@ const LOG_TRANSLATIONS_TW = [
     ['[同步] 拉取上游更新失败，已回退使用本地版本: ', '[同步] 拉取上游更新失敗，已回退使用本機版本: '],
     ['[同步] 自动更新异常，已回退使用本地版本: ', '[同步] 自動更新異常，已回退使用本機版本: '],
     ['[同步] 已快进同步最新汉化词库与引擎。', '[同步] 已快轉同步最新漢化詞庫與引擎。'],
+    ['[自更新] 已自动更新汉化包至 v', '[自更新] 已自動更新漢化包至 v'],
+    ['[自更新] 自动检查/下载汉化包失败，已回退使用本地现有包继续注入: ', '[自更新] 自動檢查/下載漢化包失敗，已回退使用本機現有包繼續注入: '],
     ['[提示] Antigravity 已在运行，未重复启动。', '[提示] Antigravity 已在執行，未重複啟動。'],
     ['[×] 客户端当前未汉化，已中止启动（请使用 --fix 自动修复后再启动）。', '[×] 用戶端目前未漢化，已中止啟動（請使用 --fix 自動修復後再啟動）。'],
     ['[错误] 未找到 ', '[錯誤] 找不到 '],
@@ -99,6 +101,7 @@ function parseArgs(argv) {
     let preAsar = null;
     let installerPath = null;
     let relaunch = false;
+    let forceReinject = false;
     let timeoutMs = 300000;
     let pollMs = 500;
     const launchArgs = [];
@@ -135,6 +138,8 @@ function parseArgs(argv) {
             afterUpdate = true;
         } else if (arg === '--relaunch') {
             relaunch = true;
+        } else if (arg === '--force-reinject') {
+            forceReinject = true;
         } else if (arg === '--launch-arg') {
             if (i + 1 >= argv.length || !argv[i + 1]) {
                 throw new Error('--launch-arg 缺少有效的参数值！');
@@ -216,6 +221,7 @@ function parseArgs(argv) {
         preAsar,
         installerPath,
         relaunch,
+        forceReinject,
         launchArgs,
         timeoutMs,
         pollMs,
@@ -364,6 +370,49 @@ function getPrefsFilePath() {
     return path.join(baseDir, 'Antigravity', 'localization-prefs.json');
 }
 
+function normalizeLocaleValue(rawLocale, fallbackUseTw = false) {
+    if (rawLocale === 'zh-CN' || rawLocale === 'zh-TW' || rawLocale === 'en') return rawLocale;
+    return fallbackUseTw ? 'zh-TW' : 'zh-CN';
+}
+
+function normalizeUpdatePolicy(rawPolicy) {
+    if (rawPolicy === 'manual' || rawPolicy === 'notify' || rawPolicy === 'auto') return rawPolicy;
+    return 'manual';
+}
+
+function readLocalPackVersion(repoRoot = ROOT) {
+    try {
+        const pkgPath = path.join(repoRoot, 'package.json');
+        if (!fs.existsSync(pkgPath)) return null;
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : null;
+    } catch {
+        return null;
+    }
+}
+
+function normalizePrefEntry(entry) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const locale = normalizeLocaleValue(entry.locale, Boolean(entry.useTw));
+    const probationRaw = entry.probation && typeof entry.probation === 'object' ? entry.probation : null;
+    return {
+        ...entry,
+        locale,
+        useTw: locale === 'zh-TW',
+        brandTitle: String(entry.brandTitle || 'english'),
+        updatePolicy: normalizeUpdatePolicy(entry.updatePolicy),
+        packVersion: typeof entry.packVersion === 'string' ? entry.packVersion : null,
+        stagedVersion: typeof entry.stagedVersion === 'string' ? entry.stagedVersion : null,
+        safeMode: Boolean(entry.safeMode),
+        probation: {
+            pending: Boolean(probationRaw && probationRaw.pending),
+            failures: Number.isInteger(probationRaw && probationRaw.failures) && probationRaw.failures >= 0 ? probationRaw.failures : 0
+        },
+        lastCheckedAt: typeof entry.lastCheckedAt === 'string' ? entry.lastCheckedAt : null,
+        lastKnownRemoteVersion: typeof entry.lastKnownRemoteVersion === 'string' ? entry.lastKnownRemoteVersion : null
+    };
+}
+
 function loadLocalizationPref(installDir) {
     try {
         const prefsPath = getPrefsFilePath();
@@ -371,7 +420,7 @@ function loadLocalizationPref(installDir) {
         const raw = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
         const entry = raw[path.resolve(installDir).toLowerCase()];
-        return entry && typeof entry === 'object' ? entry : null;
+        return normalizePrefEntry(entry);
     } catch (e) {
         return null;
     }
@@ -388,16 +437,53 @@ function saveLocalizationPref(installDir, pref) {
             }
         }
         const key = path.resolve(installDir).toLowerCase();
-        const prevEntry = data[key] && typeof data[key] === 'object' ? data[key] : null;
+        const prevEntry = normalizePrefEntry(data[key]);
+        const locale = (pref && typeof pref.locale === 'string')
+            ? normalizeLocaleValue(pref.locale, Boolean(pref.useTw))
+            : (pref && typeof pref.useTw === 'boolean'
+                ? (pref.useTw ? 'zh-TW' : 'zh-CN')
+                : (prevEntry ? prevEntry.locale : 'zh-CN'));
         const autoSync = typeof (pref && pref.autoSync) === 'boolean'
             ? pref.autoSync
             : Boolean(prevEntry && prevEntry.autoSync === true);
+        const updatePolicy = (pref && typeof pref.updatePolicy === 'string')
+            ? normalizeUpdatePolicy(pref.updatePolicy)
+            : (prevEntry ? prevEntry.updatePolicy : 'manual');
+        const packVersion = (pref && pref.packVersion !== undefined)
+            ? pref.packVersion
+            : (readLocalPackVersion(ROOT) || (prevEntry ? prevEntry.packVersion : null));
+        const stagedVersion = (pref && pref.stagedVersion !== undefined)
+            ? pref.stagedVersion
+            : (prevEntry ? prevEntry.stagedVersion : null);
+        const safeMode = typeof (pref && pref.safeMode) === 'boolean'
+            ? pref.safeMode
+            : Boolean(prevEntry && prevEntry.safeMode);
+        const probation = (pref && pref.probation && typeof pref.probation === 'object')
+            ? {
+                pending: Boolean(pref.probation.pending),
+                failures: Number.isInteger(pref.probation.failures) && pref.probation.failures >= 0 ? pref.probation.failures : 0
+            }
+            : (prevEntry ? prevEntry.probation : { pending: false, failures: 0 });
+        const lastCheckedAt = (pref && pref.lastCheckedAt !== undefined)
+            ? pref.lastCheckedAt
+            : (prevEntry ? prevEntry.lastCheckedAt : null);
+        const lastKnownRemoteVersion = (pref && pref.lastKnownRemoteVersion !== undefined)
+            ? pref.lastKnownRemoteVersion
+            : (prevEntry ? prevEntry.lastKnownRemoteVersion : null);
         data[key] = {
-            useTw: Boolean(pref.useTw),
-            brandTitle: String(pref.brandTitle || 'english'),
+            locale,
+            useTw: locale === 'zh-TW',
+            brandTitle: String((pref && pref.brandTitle) || (prevEntry && prevEntry.brandTitle) || 'english'),
+            updatePolicy,
+            packVersion,
+            stagedVersion,
+            safeMode,
+            probation,
             autoSync,
             repoRoot: ROOT,
             nodePath: process.execPath,
+            lastCheckedAt,
+            lastKnownRemoteVersion,
             updatedAt: new Date().toISOString()
         };
         fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
@@ -416,6 +502,20 @@ function detectAsarLocalizationPrefs(asarPath) {
         const idx = text.indexOf(SIGNATURE_START);
         if (idx === -1) return null;
         const injected = text.slice(idx);
+
+        // 新版三语热切格式
+        const localeMatch = injected.match(/\bactiveLocale\s*=\s*["'](zh-CN|zh-TW|en)["']\s*;/);
+        const brandMatch = injected.match(/\bactiveBrandTitle\s*=\s*["'](english|hidden|translated)["']\s*;/);
+        if (localeMatch) {
+            const locale = localeMatch[1];
+            return {
+                locale,
+                useTw: locale === 'zh-TW',
+                brandTitle: brandMatch ? brandMatch[1] : 'english'
+            };
+        }
+
+        // 兼容旧版单语格式
         const twMatch = injected.match(/\bUSE_TW\s*=\s*(true|false)\s*;/);
         const useTw = twMatch ? twMatch[1] === 'true' : false;
 
@@ -427,7 +527,7 @@ function detectAsarLocalizationPrefs(asarPath) {
                 brandTitle = dict.Antigravity === '' ? 'hidden' : 'translated';
             }
         }
-        return { useTw, brandTitle };
+        return { locale: useTw ? 'zh-TW' : 'zh-CN', useTw, brandTitle };
     } catch (e) {
         return null;
     }
@@ -462,7 +562,20 @@ function resolveEffectivePrefs({ parsed, installDir, asarPath, localized }) {
         if (!parsed.explicitTw && !parsed.explicitSc) inherited = true;
     }
 
-    return { useTw, brandTitle, autoSync: Boolean(saved && saved.autoSync === true), inherited };
+    const locale = parsed.explicitSc
+        ? 'zh-CN'
+        : (parsed.explicitTw
+            ? 'zh-TW'
+            : (saved ? saved.locale : (useTw ? 'zh-TW' : 'zh-CN')));
+
+    return {
+        locale,
+        useTw: locale === 'zh-TW',
+        brandTitle,
+        updatePolicy: saved ? saved.updatePolicy : 'manual',
+        autoSync: Boolean(saved && saved.autoSync === true),
+        inherited
+    };
 }
 
 function pendingUpdate() {
@@ -511,6 +624,49 @@ function trySyncRepo(repoDir = ROOT, logger = createLogger(false), spawnSyncFn =
     } catch (e) {
         logger.log(`[同步] 自动更新异常，已回退使用本地版本: ${e.message}`);
         return { synced: false, reason: 'pull-failed' };
+    }
+}
+
+function trySelfUpdate(repoDir = ROOT, installDir = null, logger = createLogger(false), spawnSyncFn = child_process.spawnSync, fsMod = fs) {
+    const scriptPath = path.join(repoDir, 'scripts', 'self_update.js');
+    if (!fsMod.existsSync(scriptPath)) {
+        return { updated: false, reason: 'missing-self-update-script' };
+    }
+    try {
+        const args = [scriptPath, '--apply', '--json', '--timeout', '4500', '--repo-root', repoDir];
+        if (installDir) args.push('--install-dir', installDir);
+        const res = spawnSyncFn(process.execPath, args, {
+            cwd: repoDir,
+            encoding: 'utf8',
+            timeout: 5000,
+            windowsHide: true
+        });
+        if (!res || res.error) {
+            const msg = (res && res.error && res.error.message) || '子进程执行失败';
+            logger.log(`[自更新] 自动检查/下载汉化包失败，已回退使用本地现有包继续注入: ${msg}`);
+            return { updated: false, reason: 'spawn-error', error: msg };
+        }
+        let parsed = null;
+        try {
+            const out = String(res.stdout || '').trim();
+            if (out) parsed = JSON.parse(out);
+        } catch {
+            parsed = null;
+        }
+        if (res.status === 0 && parsed && parsed.ok) {
+            if (parsed.updated) {
+                logger.log(`[自更新] 已自动更新汉化包至 v${parsed.version}`);
+            }
+            return { updated: Boolean(parsed.updated), version: parsed.version || null, reason: 'ok' };
+        }
+        const detail = (parsed && parsed.error)
+            || String((res.stderr || res.stdout || '')).trim()
+            || `退出码 ${res.status}`;
+        logger.log(`[自更新] 自动检查/下载汉化包失败，已回退使用本地现有包继续注入: ${detail.slice(0, 300)}`);
+        return { updated: false, reason: (parsed && parsed.reason) || 'update-failed', error: detail };
+    } catch (e) {
+        logger.log(`[自更新] 自动检查/下载汉化包失败，已回退使用本地现有包继续注入: ${e.message}`);
+        return { updated: false, reason: 'exception', error: e.message };
     }
 }
 
@@ -605,6 +761,7 @@ async function runAfterUpdate(parsed, deps = {}) {
     const resolvePrefsFn = deps.resolveEffectivePrefs || resolveEffectivePrefs;
     const savePrefFn = deps.saveLocalizationPref || saveLocalizationPref;
     const trySyncRepoFn = deps.trySyncRepo || trySyncRepo;
+    const trySelfUpdateFn = deps.trySelfUpdate || trySelfUpdate;
     const launchFn = deps.launch || launch;
     const logger = deps.logger || createAfterUpdateLogger(deps.logPath);
 
@@ -640,15 +797,25 @@ async function runAfterUpdate(parsed, deps = {}) {
         logger.log('旧版客户端进程已退出，开始等待官方更新器落盘。');
     }
 
-    // 阶段 2：等待 NSIS 更新器改写 app.asar 并退出、文件稳定
+    // 阶段 2：等待 NSIS 更新器改写 app.asar 并退出、文件稳定（若为 --force-reinject 自更新重启应用则跳过等待 NSIS）
     const afterQuitAt = nowFn();
     let sawAsarChanged = false;
     let sawUpdaterRunning = false;
     let lastStatKey = null;
     let stableSince = null;
-    let timedOut = true;
+    let timedOut = !parsed.forceReinject;
 
-    while (nowFn() < deadline) {
+    if (parsed.forceReinject) {
+        // 等待客户端残留子进程释放 app.asar 文件句柄
+        while (nowFn() < deadline) {
+            try {
+                if (!isRunningFn(installDir, execFileSyncFn)) break;
+            } catch (_e) {
+                break;
+            }
+            await sleepFn(pollMs);
+        }
+    } else while (nowFn() < deadline) {
         const currentKey = getAsarStatKey(asarPath, fsMod);
         const updaterBusy = hasUpdaterFn(parsed.installerPath, execFileSyncFn);
         if (updaterBusy) sawUpdaterRunning = true;
@@ -706,8 +873,11 @@ async function runAfterUpdate(parsed, deps = {}) {
     let exitCode = 0;
     if (fsMod.existsSync(asarPath)) {
         const localized = isLocalizedFn(asarPath);
-        if (!localized) {
+        if (!localized || parsed.forceReinject) {
             const prefs = resolvePrefsFn({ parsed, installDir, asarPath, localized: false });
+            if (prefs.updatePolicy === 'auto') {
+                trySelfUpdateFn(ROOT, installDir, logger, spawnSyncFn, fsMod);
+            }
             if (parsed.sync || prefs.autoSync) {
                 trySyncRepoFn(ROOT, logger, spawnSyncFn, fsMod);
             }
@@ -778,7 +948,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
 
     const earlyLogger = createLogger(parsed.explicitTw);
     if (platform !== 'win32') {
-        earlyLogger.log('[提示] 自检启动器目前仅支持 Windows；macOS 请在更新后重新运行 双击安装中文汉化.command。');
+        earlyLogger.log('[提示] 自检启动器目前仅支持 Windows；macOS 请在更新后重新运行 install_mac.command。');
         return 1;
     }
 
@@ -819,6 +989,10 @@ function main(argv = process.argv.slice(2), deps = {}) {
     }
 
     const trySyncRepoFn = deps.trySyncRepo || trySyncRepo;
+    const trySelfUpdateFn = deps.trySelfUpdate || trySelfUpdate;
+    if (parsed.fix && prefs.updatePolicy === 'auto' && !running) {
+        trySelfUpdateFn(ROOT, installDir, logger, spawnSyncFn, fs);
+    }
     if (parsed.fix && (parsed.sync || prefs.autoSync) && !running) {
         trySyncRepoFn(ROOT, logger, spawnSyncFn, fs);
     }
@@ -944,6 +1118,7 @@ module.exports = {
     getAfterUpdateLogPath,
     runAfterUpdate,
     trySyncRepo,
+    trySelfUpdate,
     buildExpectedInjectedBlock,
     isLocalizationCurrent,
     getPrefsFilePath,

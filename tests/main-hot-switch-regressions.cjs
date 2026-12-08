@@ -1,0 +1,329 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const {
+    patchMainEntryJs,
+    patchMenuJs,
+    patchTrayJs,
+    patchUpdaterJs,
+    patchLoadingOverlayJs,
+    patchMainProcessModule,
+    patchUtilsJs
+} = require('../src/main_patches');
+
+function createMockElectron() {
+    const handlers = new Map();
+    const sentMessages = [];
+    const openedPaths = [];
+    let quitCalled = false;
+
+    const ipcMain = {
+        handle(channel, fn) {
+            handlers.set(channel, fn);
+        }
+    };
+    const mockWin = {
+        isDestroyed: () => false,
+        webContents: {
+            isDestroyed: () => false,
+            send: (channel, payload) => sentMessages.push({ channel, payload })
+        }
+    };
+    const electron = {
+        ipcMain,
+        BrowserWindow: {
+            getAllWindows: () => [mockWin]
+        },
+        shell: {
+            openPath: async (p) => {
+                openedPaths.push(p);
+                return '';
+            }
+        },
+        app: {
+            quit: () => { quitCalled = true; }
+        }
+    };
+    return { electron, handlers, sentMessages, openedPaths, getQuitCalled: () => quitCalled };
+}
+
+function bootMainStateInSandbox({ prefsPath, installDir, repoRoot, mockElectron, defaultUseTw = false }) {
+    const src = patchMainEntryJs("'use strict';\n", {
+        defaultUseTw,
+        defaultBrandTitle: 'english',
+        packVersion: '2.38.0',
+        repoRoot,
+        nodePath: process.execPath
+    });
+    assert.doesNotThrow(() => new vm.Script(src, { filename: 'dist/main.js' }));
+
+    const sandbox = {
+        require,
+        process,
+        Buffer,
+        console: { log() {}, warn() {}, error() {} },
+        setTimeout,
+        clearTimeout
+    };
+    sandbox.globalThis = sandbox;
+    sandbox.__agCnPrefsPathOverride = prefsPath;
+    sandbox.__agCnInstallDirOverride = installDir;
+    sandbox.__agCnElectronOverride = mockElectron;
+
+    vm.runInNewContext(src, sandbox, { filename: 'dist/main.js' });
+    return sandbox;
+}
+
+test('main state center registers all 8 IPC channels, switches __agCnPick live across 3 locales, broadcasts to windows & sidecars, and enforces open-path whitelist', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-main-hot-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const installDir = path.join(tmpRoot, 'Antigravity');
+    const repoRoot = path.resolve(__dirname, '..');
+    const prefsPath = path.join(tmpRoot, 'prefs', 'localization-prefs.json');
+    fs.mkdirSync(installDir, { recursive: true });
+
+    const mock = createMockElectron();
+    const sb = bootMainStateInSandbox({ prefsPath, installDir, repoRoot, mockElectron: mock.electron });
+
+    // 验证 8 个受控 IPC 通道全部注册
+    for (const ch of [
+        'ag-cn:get-state',
+        'ag-cn:set-prefs',
+        'ag-cn:open-path',
+        'ag-cn:check-update',
+        'ag-cn:stage-update',
+        'ag-cn:apply-restart',
+        'ag-cn:rollback',
+        'ag-cn:mark-healthy'
+    ]) {
+        assert.equal(mock.handlers.has(ch), true, `Missing IPC handler: ${ch}`);
+    }
+
+    // 注册模拟 Sidecar iframe
+    const sidecarExecs = [];
+    sb.__agCnSidecarFrames.add({
+        isDestroyed: () => false,
+        executeJavaScript: async (code) => { sidecarExecs.push(code); }
+    });
+
+    // 验证 __agCnPick 与动态 patchMainProcessModule 实时三语切换
+    const dialogSrc = patchMainProcessModule('dist/main.js', [
+        'function getQuitOpts() {',
+        "    return { buttons: ['Cancel', 'Quit'], title: 'Confirm Quit', message: 'Are you sure you want to quit?', };",
+        '}',
+        'module.exports = getQuitOpts;'
+    ].join('\n'), false);
+    assert.doesNotThrow(() => new vm.Script(dialogSrc, { filename: 'dist/main-dialog.js' }));
+
+    const dlgMod = { exports: null };
+    vm.runInNewContext(dialogSrc, { module: dlgMod, globalThis: sb });
+
+    assert.deepEqual(JSON.parse(JSON.stringify(dlgMod.exports())), {
+        buttons: ['取消', '退出'],
+        title: '确认退出',
+        message: '确定要退出吗？'
+    });
+
+    // 切换至繁体中文
+    const setTw = await mock.handlers.get('ag-cn:set-prefs')(null, { locale: 'zh-TW', brandTitle: 'hidden' });
+    assert.equal(setTw.ok, true);
+    assert.equal(setTw.state.locale, 'zh-TW');
+    assert.equal(setTw.state.brandTitle, 'hidden');
+    assert.deepEqual(JSON.parse(JSON.stringify(dlgMod.exports())), {
+        buttons: ['取消', '結束'],
+        title: '確認結束',
+        message: '確定要結束嗎？'
+    });
+    assert.equal(mock.sentMessages.length, 1);
+    assert.equal(mock.sentMessages[0].channel, 'ag-cn:prefs-changed');
+    assert.equal(mock.sentMessages[0].payload.locale, 'zh-TW');
+    assert.equal(sidecarExecs.length, 1);
+    assert.match(sidecarExecs[0], /"locale":"zh-TW"/);
+
+    // 切换至 English
+    await mock.handlers.get('ag-cn:set-prefs')(null, { locale: 'en' });
+    assert.deepEqual(JSON.parse(JSON.stringify(dlgMod.exports())), {
+        buttons: ['Cancel', 'Quit'],
+        title: 'Confirm Quit',
+        message: 'Are you sure you want to quit?'
+    });
+
+    // 验证 open-path 严格白名单（拒绝非法路径）
+    const bad1 = await mock.handlers.get('ag-cn:open-path')(null, { target: 'C:\\Windows\\System32' });
+    const bad2 = await mock.handlers.get('ag-cn:open-path')(null, { target: '../secret' });
+    assert.equal(bad1.ok, false);
+    assert.equal(bad2.ok, false);
+    assert.equal(mock.openedPaths.length, 0);
+
+    const okRepo = await mock.handlers.get('ag-cn:open-path')(null, { target: 'repoRoot' });
+    const okInstall = await mock.handlers.get('ag-cn:open-path')(null, { target: 'installDir' });
+    assert.equal(okRepo.ok, true);
+    assert.equal(okInstall.ok, true);
+    assert.deepEqual(mock.openedPaths, [repoRoot, installDir]);
+});
+
+test('probation circuit breaker enters safeMode after 2 consecutive unhealthy boots without touching app.asar.bak', (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-probation-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const installDir = path.join(tmpRoot, 'Antigravity');
+    const resourcesDir = path.join(installDir, 'resources');
+    const prefsPath = path.join(tmpRoot, 'prefs', 'localization-prefs.json');
+    fs.mkdirSync(resourcesDir, { recursive: true });
+
+    const asarPath = path.join(resourcesDir, 'app.asar');
+    const bakPath = path.join(resourcesDir, 'app.asar.bak');
+    fs.writeFileSync(asarPath, 'LIVE_ASAR_BYTES');
+    fs.writeFileSync(bakPath, 'BAK_ASAR_BYTES');
+
+    // 第 1 次启动未回报健康（pending=true, failures=0）
+    const sb1 = bootMainStateInSandbox({ prefsPath, installDir, repoRoot: tmpRoot, mockElectron: createMockElectron().electron });
+    assert.equal(sb1.__agCnMain.getState().safeMode, false);
+    assert.equal(sb1.__agCnPick('Quit', '退出', '結束'), '退出');
+
+    // 第 2 次启动仍未回报健康（failures=1）
+    const sb2 = bootMainStateInSandbox({ prefsPath, installDir, repoRoot: tmpRoot, mockElectron: createMockElectron().electron });
+    assert.equal(sb2.__agCnMain.getState().safeMode, false);
+
+    // 第 3 次启动检测到连续 2 次失败 -> 自动熔断进入 safeMode=true，跳过翻译且绝不触碰磁盘文件
+    const sb3 = bootMainStateInSandbox({ prefsPath, installDir, repoRoot: tmpRoot, mockElectron: createMockElectron().electron });
+    assert.equal(sb3.__agCnMain.getState().safeMode, true);
+    assert.equal(sb3.__agCnMain.getLocale(), 'en');
+    assert.equal(sb3.__agCnPick('Quit', '退出', '結束'), 'Quit');
+    assert.equal(fs.readFileSync(asarPath, 'utf8'), 'LIVE_ASAR_BYTES');
+    assert.equal(fs.readFileSync(bakPath, 'utf8'), 'BAK_ASAR_BYTES');
+
+    // 退出安全模式并回报健康后，probation 清零
+    sb3.__agCnMain.setPrefs({ safeMode: false });
+    sb3.__agCnMain.markHealthy();
+    const sb4 = bootMainStateInSandbox({ prefsPath, installDir, repoRoot: tmpRoot, mockElectron: createMockElectron().electron });
+    assert.equal(sb4.__agCnMain.getState().safeMode, false);
+});
+
+test('patchMenuJs, patchTrayJs, patchUpdaterJs, patchLoadingOverlayJs, and patchUtilsJs pass syntax check and hot-refresh across locales', () => {
+    // 1. patchMenuJs 热刷新 + Help 子菜单 + 安全模式入口
+    const menuSrc = [
+        'const template = [',
+        "  { label: 'File', submenu: [{ label: 'New Window' }, { label: 'Quit' }] },",
+        "  { label: 'Help', role: 'help', submenu: [{ label: 'Docs' }] }",
+        '];',
+        'const menu = electron_1.Menu.buildFromTemplate(template);',
+        'electron_1.Menu.setApplicationMenu(menu);'
+    ].join('\n');
+    const patchedMenu = patchMenuJs(menuSrc, false);
+    assert.doesNotThrow(() => new vm.Script(patchedMenu, { filename: 'dist/menu.js' }));
+
+    let activeLocale = 'zh-CN';
+    let safeMode = false;
+    let appliedMenu = null;
+    const toMenuObj = (tpl) => ({
+        items: tpl.map((it) => ({
+            ...it,
+            submenu: Array.isArray(it.submenu) ? toMenuObj(it.submenu) : it.submenu
+        }))
+    });
+    const menuCtx = {
+        electron_1: {
+            Menu: {
+                buildFromTemplate: (tpl) => toMenuObj(tpl),
+                setApplicationMenu: (m) => { appliedMenu = m; }
+            }
+        },
+        console: { log() {}, warn() {} }
+    };
+    menuCtx.globalThis = menuCtx;
+    menuCtx.__agCnMain = {
+        getLocale: () => (safeMode ? 'en' : activeLocale),
+        getLivePrefs: () => ({ locale: activeLocale, safeMode }),
+        setPrefs: (p) => { if (p.locale) activeLocale = p.locale; if (typeof p.safeMode === 'boolean') safeMode = p.safeMode; }
+    };
+    vm.runInNewContext(patchedMenu, menuCtx);
+
+    assert.equal(appliedMenu.items[0].label, '文件');
+    assert.equal(appliedMenu.items[1].label, '帮助');
+    const helpSubSc = appliedMenu.items[1].submenu.items.find((i) => i._agCnSubmenu && i.submenu);
+    assert.ok(helpSubSc, 'Help menu should contain Antigravity CN submenu');
+    assert.equal(helpSubSc.label, '汉化与语言 (Antigravity CN)');
+    assert.equal(helpSubSc.submenu.items.some((i) => i.label === '退出安全模式'), false);
+
+    // 切到繁体并刷新菜单
+    activeLocale = 'zh-TW';
+    assert.equal(menuCtx.__agCnRefreshMenu(), true);
+    assert.equal(appliedMenu.items[0].label, '檔案');
+    assert.equal(appliedMenu.items[1].label, '說明');
+    assert.equal(appliedMenu.items[0].submenu.items[1].label, '結束');
+
+    // 进入安全模式并刷新菜单 -> 显示原文且 Help 子菜单出现 Exit Safe Mode
+    safeMode = true;
+    assert.equal(menuCtx.__agCnRefreshMenu(), true);
+    assert.equal(appliedMenu.items[0].label, 'File');
+    assert.equal(appliedMenu.items[1].label, 'Help');
+    const helpSubSafe = appliedMenu.items[1].submenu.items.find((i) => i._agCnSubmenu && i.submenu);
+    assert.ok(helpSubSafe.submenu.items.some((i) => i.label === 'Exit Safe Mode'));
+
+    // 2. patchTrayJs 热刷新
+    const traySrc = [
+        'let lastTrayMenu = null;',
+        'const tray = { setContextMenu(m) { lastTrayMenu = m; }, on() {} };',
+        'function createTray(actions) {',
+        "  const countItem = { label: '' };",
+        "  const count = 2;",
+        "  countItem.label = (count > 0 ? count + ' agents' : 'No agents') + ' running';",
+        '  const contextMenu = electron_1.Menu.buildFromTemplate(actions);',
+        '  tray.setContextMenu(contextMenu);',
+        '  return { actions, countItem };',
+        '}',
+        'function insertTrayMenuItem(position, options) { return options; }',
+        'module.exports = { createTray, getLast: () => lastTrayMenu };'
+    ].join('\n');
+    const patchedTray = patchTrayJs(traySrc, false);
+    assert.doesNotThrow(() => new vm.Script(patchedTray, { filename: 'dist/tray.js' }));
+
+    let trayLocale = 'zh-CN';
+    const trayMod = { exports: {} };
+    const trayCtx = {
+        module: trayMod,
+        electron_1: { Menu: { buildFromTemplate: (list) => list.map((x) => ({ ...x })) } },
+        console: { log() {}, warn() {} }
+    };
+    trayCtx.globalThis = trayCtx;
+    trayCtx.__agCnMain = { getLocale: () => trayLocale };
+    trayCtx.__agCnPick = (en, sc, tc) => (trayLocale === 'en' ? en : (trayLocale === 'zh-TW' ? tc : sc));
+    vm.runInNewContext(patchedTray, trayCtx);
+
+    const created = trayMod.exports.createTray([{ label: 'Open Antigravity', click() {} }, { label: 'Quit', click() {} }]);
+    assert.equal(created.actions[0].label, '打开 Antigravity');
+    assert.equal(created.actions[1].label, '退出');
+    assert.equal(created.countItem.label, '2 个智能体运行中');
+
+    trayLocale = 'zh-TW';
+    assert.equal(trayCtx.__agCnRefreshTray(), true);
+    assert.equal(trayMod.exports.getLast()[0].label, '開啟 Antigravity');
+    assert.equal(trayMod.exports.getLast()[1].label, '結束');
+
+    trayLocale = 'en';
+    assert.equal(trayCtx.__agCnRefreshTray(), true);
+    assert.equal(trayMod.exports.getLast()[0].label, 'Open Antigravity');
+    assert.equal(trayMod.exports.getLast()[1].label, 'Quit');
+
+    // 3. patchUpdaterJs / patchLoadingOverlayJs / patchUtilsJs 语法校验
+    const updaterSample = [
+        'const MenuUpdateStep = {};',
+        'MenuUpdateStep["CheckForUpdates"] = "Check for Updates";',
+        'const dlg = {',
+        "                title: 'Check for Updates',",
+        "                message: 'No updates available',",
+        "                buttons: ['OK'],",
+        '};'
+    ].join('\n');
+    assert.doesNotThrow(() => new vm.Script(patchUpdaterJs(updaterSample, false), { filename: 'dist/updater.js' }));
+    assert.doesNotThrow(() => new vm.Script(patchLoadingOverlayJs('const html = `<div class="text">Loading Antigravity</div>`;', false), { filename: 'dist/loadingOverlay.js' }));
+    assert.doesNotThrow(() => new vm.Script(patchUtilsJs("hubContents.on('will-navigate', guardExternalNavigation);", '/*S*/', '/*E*/'), { filename: 'dist/utils.js' }));
+});

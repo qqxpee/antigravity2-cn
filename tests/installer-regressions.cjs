@@ -240,7 +240,7 @@ test('patchTrayJs count replacement is bounded and cleanTrayJsContent restores o
 
     const tc = patchTrayJs(sc, true);
     assert.match(tc, /個代理執行中/);
-    assert.doesNotMatch(tc, /个智能体运行中/);
+    assert.match(tc, /__agTrayDefaultLocale = "zh-TW"/);
 
     const scAgain = patchTrayJs(tc, false);
     assert.equal(scAgain, sc);
@@ -582,8 +582,8 @@ test('ensure_localized validates flags, decodes UTF-16LE registry paths, guards 
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag2cn-ensure-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    // 1. Bat file must remain pure 7-bit ASCII with CRLF
-    const batPath = path.resolve(__dirname, '..', '启动Antigravity(自动检查汉化).bat');
+    // 1. Unified Windows bat launcher must remain pure 7-bit ASCII with CRLF
+    const batPath = path.resolve(__dirname, '..', 'install_win.bat');
     const batBuf = fs.readFileSync(batPath);
     assert.equal([...batBuf].some(b => b > 127), false, 'launcher bat must be pure 7-bit ASCII');
     assert.equal(/(?<!\r)\n/.test(batBuf.toString('latin1')), false, 'launcher bat must use CRLF');
@@ -680,12 +680,8 @@ test('ensure_localized validates flags, decodes UTF-16LE registry paths, guards 
 
 test('Windows batch launchers use pure 7-bit ASCII with CRLF and no chcp to stay immune to CP936/CP950/CP65001 mojibake', () => {
     const repoRoot = path.resolve(__dirname, '..');
-    const batFiles = [
-        '双击安装中文汉化.bat',
-        '双击安装繁体中文.bat',
-        '双击卸载还原官方英文.bat',
-        '启动Antigravity(自动检查汉化).bat'
-    ];
+    const batFiles = fs.readdirSync(repoRoot).filter(f => /\.bat$/i.test(f));
+    assert.deepEqual(batFiles, ['install_win.bat'], 'Windows root should retain exactly one unified .bat launcher');
     for (const file of batFiles) {
         const buf = fs.readFileSync(path.join(repoRoot, file));
         for (let i = 0; i < buf.length; i++) {
@@ -739,27 +735,49 @@ test('interactive brand prompt resolves choices in SC/TC and skips prompting whe
     fs.mkdirSync(fakeRes, { recursive: true });
     writeArchive(path.join(fakeRes, 'app.asar'), { 'dist/preload.js': { body: '// original' } });
 
+    assert.deepEqual(engine.resolveInteractiveActionChoice('1'), { action: 'install', useTw: false });
+    assert.deepEqual(engine.resolveInteractiveActionChoice('2'), { action: 'install', useTw: true });
+    assert.deepEqual(engine.resolveInteractiveActionChoice('3'), { action: 'uninstall', useTw: false });
+    assert.deepEqual(engine.resolveInteractiveActionChoice(''), { action: 'install', useTw: false });
+
     const fakeAppData = path.join(root, 'AppData');
     const resInteractive = childProcess.spawnSync(
         process.execPath,
         [path.join(repoRoot, 'localization_engine.js'), '--interactive', `--install-dir=${fakeInstall}`, '--no-kill'],
         {
             cwd: repoRoot,
-            input: '2\n',
+            input: '1\n2\n',
             encoding: 'utf8',
             env: { ...process.env, APPDATA: fakeAppData, XDG_CONFIG_HOME: fakeAppData }
         }
     );
     assert.equal(resInteractive.status, 0, resInteractive.stderr || resInteractive.stdout);
+    assert.ok(resInteractive.stdout.includes('请选择操作'));
     assert.ok(resInteractive.stdout.includes('请选择左上角品牌显示方式'));
     assert.ok(resInteractive.stdout.includes('注入完成！'));
     const prefPath = path.join(fakeAppData, 'Antigravity', 'localization-prefs.json');
     const installKey = path.resolve(fakeInstall).toLowerCase();
     assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].brandTitle, 'hidden');
+    assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].locale, 'zh-CN');
+
+    // 选择 2 安装繁体中文
+    const resInteractiveTw = childProcess.spawnSync(
+        process.execPath,
+        [path.join(repoRoot, 'localization_engine.js'), '--interactive', `--install-dir=${fakeInstall}`, '--no-kill'],
+        {
+            cwd: repoRoot,
+            input: '2\n1\n',
+            encoding: 'utf8',
+            env: { ...process.env, APPDATA: fakeAppData, XDG_CONFIG_HOME: fakeAppData }
+        }
+    );
+    assert.equal(resInteractiveTw.status, 0, resInteractiveTw.stderr || resInteractiveTw.stdout);
+    assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].locale, 'zh-TW');
+    assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].useTw, true);
 
     const resExplicit = childProcess.spawnSync(
         process.execPath,
-        [path.join(repoRoot, 'localization_engine.js'), '--interactive', '--brand-title=translated', `--install-dir=${fakeInstall}`, '--no-kill'],
+        [path.join(repoRoot, 'localization_engine.js'), '--interactive', '--sc', '--brand-title=translated', `--install-dir=${fakeInstall}`, '--no-kill'],
         {
             cwd: repoRoot,
             input: '',
@@ -768,8 +786,23 @@ test('interactive brand prompt resolves choices in SC/TC and skips prompting whe
         }
     );
     assert.equal(resExplicit.status, 0, resExplicit.stderr || resExplicit.stdout);
+    assert.equal(resExplicit.stdout.includes('请选择操作'), false);
     assert.equal(resExplicit.stdout.includes('请选择左上角品牌显示方式'), false);
     assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].brandTitle, 'translated');
+
+    // 选择 3 执行卸载还原
+    const resInteractiveUninstall = childProcess.spawnSync(
+        process.execPath,
+        [path.join(repoRoot, 'localization_engine.js'), '--interactive', `--install-dir=${fakeInstall}`, '--no-kill'],
+        {
+            cwd: repoRoot,
+            input: '3\n',
+            encoding: 'utf8',
+            env: { ...process.env, APPDATA: fakeAppData, XDG_CONFIG_HOME: fakeAppData }
+        }
+    );
+    assert.equal(resInteractiveUninstall.status, 0, resInteractiveUninstall.stderr || resInteractiveUninstall.stdout);
+    assert.ok(resInteractiveUninstall.stdout.includes('还原完成！'));
 });
 
 test('main-process patches cover v2.35.1 remote disconnectedPage and signInCallback HTML', () => {
@@ -857,7 +890,8 @@ test('compareNodeVersions, resolveCheckNode and macOS .command launchers avoid B
 
     const fs = require('fs');
     const path = require('path');
-    const cmdFiles = ['双击安装中文汉化.command', '双击安装繁体中文.command', '双击卸载还原官方英文.command'];
+    const cmdFiles = fs.readdirSync(path.join(__dirname, '..')).filter(f => /\.command$/i.test(f));
+    assert.deepEqual(cmdFiles, ['install_mac.command'], 'macOS root should retain exactly one unified .command launcher');
     for (const file of cmdFiles) {
         const raw = fs.readFileSync(path.join(__dirname, '..', file));
         assert.ok(!(raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf), `${file} must not have UTF-8 BOM`);
@@ -940,8 +974,10 @@ test('Linux native support detects install dirs, wrappers, /proc PIDs, XDG cache
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag2cn-linux-support-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    // 1. Linux shell launchers must use LF (no CRLF), UTF-8 without BOM, and version-sorted nvm lookup
-    for (const shFile of ['install_linux.sh', 'uninstall_linux.sh']) {
+    // 1. Linux shell launcher must use LF (no CRLF), UTF-8 without BOM, and version-sorted nvm lookup
+    const shFiles = fs.readdirSync(repoRoot).filter(f => /\.sh$/i.test(f));
+    assert.deepEqual(shFiles, ['install_linux.sh'], 'Linux root should retain exactly one unified .sh launcher');
+    for (const shFile of shFiles) {
         const shPath = path.join(repoRoot, shFile);
         const buf = fs.readFileSync(shPath);
         assert.equal(buf.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), false, `${shFile} must not have UTF-8 BOM`);

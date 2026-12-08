@@ -13,6 +13,7 @@ const {
     patchLoadingOverlayJs,
     patchUpdaterJs,
     patchMainProcessModule,
+    patchMainEntryJs,
     MAIN_PROCESS_PATCH_TARGETS,
     extractSafeLaunchArgsFromArgv
 } = require('./src/main_patches');
@@ -152,8 +153,7 @@ if (process.platform === 'darwin' || process.platform === 'linux') {
 }
 
 // --tw 參數：使用繁體中文字典 (dicts_tw/)，否則使用預設簡體字典 (dicts/)
-const USE_TW = process.argv.includes('--tw');
-const DICTS_FOLDER = USE_TW ? 'dicts_tw' : 'dicts';
+let USE_TW = process.argv.includes('--tw');
 const BRAND_TITLE_ALIASES = {
     english: 'english',
     en: 'english',
@@ -189,7 +189,10 @@ if (!BRAND_TITLE_ALIASES[rawBrandTitle]) {
     console.warn(`[警告] 未识别的 --brand-title 参数 "${rawBrandTitle}"，已回退为 english。`);
 }
 
-if (USE_TW) {
+let twConsoleLogsEnabled = false;
+function enableTwConsoleLogs() {
+    if (twConsoleLogsEnabled) return;
+    twConsoleLogsEnabled = true;
     const logTranslations = {
         "====== 正在安装 Antigravity 中文汉化 ======": "====== 正在安裝 Antigravity 繁體中文漢化 ======",
         "====== 正在卸载中文汉化，恢复官方原版 ======": "====== 正在卸載中文漢化，恢復官方原版 ======",
@@ -292,6 +295,9 @@ if (USE_TW) {
     console.error = (...args) => origError(...translateMsg(args));
     console.warn = (...args) => origWarn(...translateMsg(args));
 }
+if (USE_TW) {
+    enableTwConsoleLogs();
+}
 
 const SIGNATURE_START = "/* --- ANTIGRAVITY CHINESE LOCALIZATION START --- */";
 const SIGNATURE_END = "/* --- ANTIGRAVITY CHINESE LOCALIZATION END --- */";
@@ -307,7 +313,7 @@ function normalizeText(text) {
                .replace(/…/g, '...');
 }
 
-function loadDictionary({ useTw = USE_TW, brandTitle = BRAND_TITLE_MODE } = {}) {
+function loadRawDictionary(useTw = false) {
     const totalMap = {};
     const dictsDir = path.join(__dirname, useTw ? 'dicts_tw' : 'dicts');
     if (!fs.existsSync(dictsDir)) {
@@ -330,6 +336,11 @@ function loadDictionary({ useTw = USE_TW, brandTitle = BRAND_TITLE_MODE } = {}) 
     if (Object.keys(totalMap).length === 0) {
         throw new Error(`词典目录未加载到有效词条: ${dictsDir}`);
     }
+    return totalMap;
+}
+
+function loadDictionary({ useTw = USE_TW, brandTitle = BRAND_TITLE_MODE } = {}) {
+    const totalMap = loadRawDictionary(useTw);
     if (brandTitle === 'english') {
         delete totalMap[normalizeText('Antigravity')];
     } else if (brandTitle === 'hidden') {
@@ -340,15 +351,32 @@ function loadDictionary({ useTw = USE_TW, brandTitle = BRAND_TITLE_MODE } = {}) 
 
 function generateJs(options = {}) {
     const useTw = options.useTw !== undefined ? Boolean(options.useTw) : USE_TW;
+    const initLocale = (options.locale === 'zh-CN' || options.locale === 'zh-TW' || options.locale === 'en')
+        ? options.locale
+        : (useTw ? 'zh-TW' : 'zh-CN');
     const brandTitle = options.brandTitle !== undefined ? String(options.brandTitle) : BRAND_TITLE_MODE;
-    const fullDict = loadDictionary({ useTw, brandTitle });
-    const dictJson = JSON.stringify(fullDict);
+    const packVersion = readPackVersion() || '0.0.0';
+
+    const scDict = loadRawDictionary(false);
+    const twDict = loadRawDictionary(true);
+    const twDiff = {};
+    for (const [k, v] of Object.entries(twDict)) {
+        if (scDict[k] !== v) {
+            twDiff[k] = v;
+        }
+    }
+
+    const scJson = JSON.stringify(scDict);
+    const twDiffJson = JSON.stringify(twDiff);
     const runtimePath = path.join(__dirname, 'src', 'preload_runtime.js');
     const runtimeTemplate = fs.readFileSync(runtimePath, 'utf-8');
 
     const body = runtimeTemplate
-        .replace('__USE_TW_PLACEHOLDER__', () => (useTw ? 'true' : 'false'))
-        .replace('DICT_PLACEHOLDER', () => dictJson);
+        .replace('__INIT_LOCALE_PLACEHOLDER__', () => JSON.stringify(initLocale))
+        .replace('__INIT_BRAND_TITLE_PLACEHOLDER__', () => JSON.stringify(brandTitle))
+        .replace('__PACK_VERSION_PLACEHOLDER__', () => JSON.stringify(packVersion))
+        .replace('DICT_SC_PLACEHOLDER', () => scJson)
+        .replace('DICT_TW_DIFF_PLACEHOLDER', () => twDiffJson);
 
     return `${SIGNATURE_START}\n${body}\n${SIGNATURE_END}`;
 }
@@ -1000,7 +1028,22 @@ function install20(resourcesDir, noKill = false) {
             ['dist/tray.js', content => patchTrayJs(content, USE_TW)],
             ['dist/loadingOverlay.js', content => patchLoadingOverlayJs(content, USE_TW)],
             ['dist/updater.js', content => patchUpdaterJs(content, USE_TW, process.platform === 'win32' ? { repoRoot: __dirname, nodePath: process.execPath } : null)],
-            ...MAIN_PROCESS_PATCH_TARGETS.map(relPath => [relPath, content => patchMainProcessModule(relPath, content, USE_TW)])
+            ...MAIN_PROCESS_PATCH_TARGETS.map(relPath => [
+                relPath,
+                content => {
+                    const textPatched = patchMainProcessModule(relPath, content, USE_TW);
+                    if (relPath === 'dist/main.js') {
+                        return patchMainEntryJs(textPatched, {
+                            defaultUseTw: USE_TW,
+                            defaultBrandTitle: BRAND_TITLE_MODE,
+                            packVersion: readPackVersion() || '0.0.0',
+                            repoRoot: __dirname,
+                            nodePath: process.execPath
+                        });
+                    }
+                    return textPatched;
+                }
+            ])
         ]);
 
         console.log(`[打包] 正在使用原生引擎生成并校验汉化候选包...`);
@@ -1204,6 +1247,25 @@ function getPrefsFilePath() {
     return path.join(baseDir, 'Antigravity', 'localization-prefs.json');
 }
 
+function readPackVersion() {
+    try {
+        const pkgPath = path.join(__dirname, 'package.json');
+        if (!fs.existsSync(pkgPath)) return null;
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : null;
+    } catch {
+        return null;
+    }
+}
+
+function isTemporaryRepoDir(dirPath = __dirname) {
+    if (typeof dirPath !== 'string' || !dirPath.trim()) return false;
+    const norm = dirPath.replace(/\\/g, '/').toLowerCase();
+    return /\/downloads(\/|$)/.test(norm)
+        || /\/appdata\/local\/temp(\/|$)/.test(norm)
+        || /(^|\/)(temp|tmp)(\/|$)/.test(norm);
+}
+
 function saveLocalizationPref(installDir, pref) {
     try {
         const prefsPath = getPrefsFilePath();
@@ -1216,15 +1278,50 @@ function saveLocalizationPref(installDir, pref) {
         }
         const key = path.resolve(installDir).toLowerCase();
         const prevEntry = data[key] && typeof data[key] === 'object' ? data[key] : null;
+        const locale = (pref && (pref.locale === 'zh-CN' || pref.locale === 'zh-TW' || pref.locale === 'en'))
+            ? pref.locale
+            : (pref && typeof pref.useTw === 'boolean'
+                ? (pref.useTw ? 'zh-TW' : 'zh-CN')
+                : (prevEntry && (prevEntry.locale === 'zh-CN' || prevEntry.locale === 'zh-TW' || prevEntry.locale === 'en')
+                    ? prevEntry.locale
+                    : (prevEntry && prevEntry.useTw ? 'zh-TW' : 'zh-CN')));
         const autoSync = typeof (pref && pref.autoSync) === 'boolean'
             ? pref.autoSync
             : Boolean(prevEntry && prevEntry.autoSync === true);
+        const rawPolicy = (pref && pref.updatePolicy) || (prevEntry && prevEntry.updatePolicy);
+        const updatePolicy = (rawPolicy === 'manual' || rawPolicy === 'notify' || rawPolicy === 'auto')
+            ? rawPolicy
+            : 'manual';
+        const prevProb = prevEntry && prevEntry.probation && typeof prevEntry.probation === 'object'
+            ? prevEntry.probation
+            : null;
+        const probation = (pref && pref.probation && typeof pref.probation === 'object')
+            ? {
+                pending: Boolean(pref.probation.pending),
+                failures: Number.isInteger(pref.probation.failures) && pref.probation.failures >= 0 ? pref.probation.failures : 0
+            }
+            : {
+                pending: false,
+                failures: 0
+            };
         data[key] = {
-            useTw: Boolean(pref.useTw),
-            brandTitle: String(pref.brandTitle || 'english'),
+            locale,
+            useTw: locale === 'zh-TW',
+            brandTitle: String((pref && pref.brandTitle) || (prevEntry && prevEntry.brandTitle) || 'english'),
+            updatePolicy,
+            packVersion: (pref && pref.packVersion !== undefined) ? pref.packVersion : readPackVersion(),
+            stagedVersion: (pref && pref.stagedVersion !== undefined) ? pref.stagedVersion : null,
+            safeMode: typeof (pref && pref.safeMode) === 'boolean' ? pref.safeMode : false,
+            probation,
             autoSync,
             repoRoot: __dirname,
             nodePath: process.execPath,
+            lastCheckedAt: (pref && pref.lastCheckedAt !== undefined)
+                ? pref.lastCheckedAt
+                : (prevEntry && typeof prevEntry.lastCheckedAt === 'string' ? prevEntry.lastCheckedAt : null),
+            lastKnownRemoteVersion: (pref && pref.lastKnownRemoteVersion !== undefined)
+                ? pref.lastKnownRemoteVersion
+                : (prevEntry && typeof prevEntry.lastKnownRemoteVersion === 'string' ? prevEntry.lastKnownRemoteVersion : null),
             updatedAt: new Date().toISOString()
         };
         const prefsDir = path.dirname(prefsPath);
@@ -1327,6 +1424,81 @@ function canRestartApp(installDir) {
     return false;
 }
 
+function resolveInteractiveActionChoice(choice) {
+    const trimmed = String(choice || '').trim();
+    if (trimmed === '2') return { action: 'install', useTw: true };
+    if (trimmed === '3') return { action: 'uninstall', useTw: false };
+    return { action: 'install', useTw: false };
+}
+
+function createLinePrompter({ input = process.stdin, output = process.stdout } = {}) {
+    const readline = require('readline');
+    const rl = readline.createInterface({ input, output });
+    const queue = [];
+    let waiter = null;
+    let closed = false;
+
+    rl.on('line', (line) => {
+        if (waiter) {
+            const fn = waiter;
+            waiter = null;
+            fn(line);
+        } else {
+            queue.push(line);
+        }
+    });
+    rl.on('SIGINT', () => {
+        closed = true;
+        rl.close();
+        process.exit(130);
+    });
+    rl.on('close', () => {
+        closed = true;
+        if (waiter) {
+            const fn = waiter;
+            waiter = null;
+            fn('');
+        }
+    });
+
+    return {
+        ask(questionText) {
+            if (output && typeof output.write === 'function') {
+                output.write(questionText);
+            }
+            if (queue.length > 0) return Promise.resolve(queue.shift());
+            if (closed) return Promise.resolve('');
+            return new Promise((resolve) => { waiter = resolve; });
+        },
+        close() {
+            rl.close();
+        }
+    };
+}
+
+function askReadlineQuestion(questionText, { input = process.stdin, output = process.stdout, prompter = null } = {}) {
+    if (prompter) return prompter.ask(questionText);
+    const local = createLinePrompter({ input, output });
+    return local.ask(questionText).finally(() => local.close());
+}
+
+function promptInteractiveAction({ input = process.stdin, output = process.stdout, log = console.log, prompter = null } = {}) {
+    const promptLines = [
+        '',
+        '====== Antigravity 中文汉化管理工具 ======',
+        '',
+        '请选择操作（安装后也可在 设置 -> 应用设置 中随时免重启切换三语）：',
+        '[1] 安装汉化（初始语言：简体中文，推荐）',
+        '[2] 安裝漢化（初始語言：繁體中文）',
+        '[3] 卸载汉化，还原官方原版英文'
+    ];
+    for (const line of promptLines) {
+        log(line);
+    }
+    return askReadlineQuestion('请选择 [1/2/3] (直接按 Enter 默认为 1): ', { input, output, prompter })
+        .then(resolveInteractiveActionChoice);
+}
+
 function resolveBrandTitleChoice(choice) {
     const trimmed = String(choice || '').trim();
     if (trimmed === '2') return 'hidden';
@@ -1334,7 +1506,7 @@ function resolveBrandTitleChoice(choice) {
     return 'english';
 }
 
-function promptBrandTitleMode(useTw = USE_TW, { input = process.stdin, output = process.stdout, log = console.log } = {}) {
+function promptBrandTitleMode(useTw = USE_TW, { input = process.stdin, output = process.stdout, log = console.log, prompter = null } = {}) {
     const promptLines = useTw
         ? [
             '',
@@ -1358,28 +1530,8 @@ function promptBrandTitleMode(useTw = USE_TW, { input = process.stdin, output = 
         log(line);
     }
 
-    return new Promise((resolve) => {
-        const readline = require('readline');
-        const rl = readline.createInterface({ input, output });
-        let settled = false;
-        let aborted = false;
-        const finish = (answer) => {
-            if (settled) return;
-            settled = true;
-            rl.close();
-            resolve(resolveBrandTitleChoice(answer));
-        };
-        rl.on('SIGINT', () => {
-            aborted = true;
-            settled = true;
-            rl.close();
-            process.exit(130);
-        });
-        rl.on('close', () => {
-            if (!aborted) finish('1');
-        });
-        rl.question(questionText, finish);
-    });
+    return askReadlineQuestion(questionText, { input, output, prompter })
+        .then(resolveBrandTitleChoice);
 }
 
 function checkSupportedNodeVersion() {
@@ -1454,12 +1606,31 @@ async function main() {
         }
     }
 
+    const hasExplicitLocaleOrAction = huifu || args.includes('--tw') || args.includes('--sc');
     const hasExplicitBrandTitle = args.some(a => a === '--brand-title' || a.startsWith('--brand-title='));
-    if (interactive && !huifu && !hasExplicitBrandTitle) {
-        BRAND_TITLE_MODE = await promptBrandTitleMode(USE_TW);
+    if (interactive && (!hasExplicitLocaleOrAction || (!huifu && !hasExplicitBrandTitle))) {
+        const prompter = createLinePrompter();
+        try {
+            if (!hasExplicitLocaleOrAction) {
+                const picked = await promptInteractiveAction({ prompter });
+                if (picked.action === 'uninstall') {
+                    huifu = true;
+                } else if (picked.useTw) {
+                    USE_TW = true;
+                    enableTwConsoleLogs();
+                }
+            }
+            if (!huifu && !hasExplicitBrandTitle) {
+                BRAND_TITLE_MODE = await promptBrandTitleMode(USE_TW, { prompter });
+            }
+        } finally {
+            prompter.close();
+        }
     }
     if (interactive && !huifu) {
         console.log('\n[1/2] 正在注入汉化...');
+    } else if (interactive && huifu) {
+        console.log('\n[1/2] 正在卸载汉化并还原官方原版...');
     }
 
     // 1. 探测路径
@@ -1513,6 +1684,9 @@ async function main() {
         }
     } else {
         console.log("====== 正在安装 Antigravity 中文汉化 ======");
+        if (isTemporaryRepoDir(__dirname)) {
+            console.log(`[提示] 检测到当前汉化包位于临时/下载目录 (${__dirname})，建议移动到固定文件夹（如 D:\\antigravity2-cn）后再长期使用，避免被系统清理导致后续自动更新或重装找不到目录。`);
+        }
         success = install20(resourcesDir, noKill);
         if (success) {
             const prefPayload = { useTw: USE_TW, brandTitle: BRAND_TITLE_MODE };
@@ -1585,7 +1759,9 @@ async function main() {
         process.exit(1);
     }
     if (interactive && !huifu) {
-        console.log('\n[2/2] 注入完成！\n\n提示：汉化已成功安装。\n\n窗口将在 5 秒后自动关闭...');
+        console.log('\n[2/2] 注入完成！\n\n提示：汉化已成功安装，后续可在「设置 → 应用设置」中免重启切换简/繁/英文。\n\n窗口将在 5 秒后自动关闭...');
+    } else if (interactive && huifu) {
+        console.log('\n[2/2] 还原完成！\n\n提示：Antigravity 已恢复官方原版状态。\n\n窗口将在 5 秒后自动关闭...');
     }
 }
 
@@ -1597,6 +1773,8 @@ if (typeof module !== 'undefined' && module.exports) {
         resolveMacAppBundle,
         isValidMacAppBundle,
         canRestartApp,
+        resolveInteractiveActionChoice,
+        promptInteractiveAction,
         resolveBrandTitleChoice,
         promptBrandTitleMode,
         checkSupportedNodeVersion,
@@ -1613,6 +1791,7 @@ if (typeof module !== 'undefined' && module.exports) {
         detectInstallationDir,
         cleanElectronCache,
         saveLocalizationPref,
+        isTemporaryRepoDir,
         extractSafeLaunchArgsFromCommandLine,
         detectRunningWindowsLaunchArgs
     };

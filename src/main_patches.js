@@ -9,6 +9,7 @@ function cleanJsContent(content, signatureStart, signatureEnd) {
 
 function cleanMenuJsContent(content) {
     content = content.replace(/\n?\s*\/\* --- MENU TRANSLATION START --- \*\/[\s\S]*?\/\* --- MENU TRANSLATION END --- \*\//g, '');
+    content = content.replace(/\/\* --- MENU TEMPLATE CAPTURE START --- \*\/[\s\S]*?\/\* --- MENU TEMPLATE CAPTURE END --- \*\//g, 'electron_1.Menu.buildFromTemplate(');
     const startMark = "// ==========================================\n    // Antigravity Native Menu Chinese Translation";
     const endMark = "translateMenu(menu.items);";
     const startIdx = content.indexOf(startMark);
@@ -29,6 +30,526 @@ function cleanTrayJsContent(content) {
 
 function cleanUtilsJsContent(content) {
     return content.replace(/\n?\s*\/\* --- SIDECAR TRANSLATION START --- \*\/[\s\S]*?\/\* --- SIDECAR TRANSLATION END --- \*\//g, '');
+}
+
+function cleanMainEntryJsContent(content) {
+    return content.replace(/\n?\s*\/\* --- AG-CN MAIN STATE START --- \*\/[\s\S]*?\/\* --- AG-CN MAIN STATE END --- \*\//g, '');
+}
+
+function buildMainStateCenterCode({
+    defaultUseTw = false,
+    defaultBrandTitle = 'english',
+    packVersion = '0.0.0',
+    repoRoot = '',
+    nodePath = ''
+} = {}) {
+    const initLocale = defaultUseTw ? 'zh-TW' : 'zh-CN';
+    return `/* --- AG-CN MAIN STATE START --- */
+(() => {
+    if (globalThis.__agCnMain && globalThis.__agCnMain.__initialized) return;
+    const fs = require('fs');
+    const path = require('path');
+    const os = require('os');
+    const childProcess = require('child_process');
+
+    const BAKED_LOCALE = ${JSON.stringify(initLocale)};
+    const BAKED_BRAND_TITLE = ${JSON.stringify(String(defaultBrandTitle || 'english'))};
+    const PACK_VERSION = ${JSON.stringify(String(packVersion || '0.0.0'))};
+    const BAKED_REPO_ROOT = ${JSON.stringify(String(repoRoot || ''))};
+    const BAKED_NODE_PATH = ${JSON.stringify(String(nodePath || ''))};
+
+    const getElectron = () => {
+        if (globalThis.__agCnElectronOverride) return globalThis.__agCnElectronOverride;
+        try { return require('electron'); } catch (_e) { return null; }
+    };
+
+    const resolveInstallDir = () => {
+        if (globalThis.__agCnInstallDirOverride) return String(globalThis.__agCnInstallDirOverride);
+        const execP = process.execPath || '';
+        if (process.platform === 'darwin') {
+            const idx = execP.indexOf('.app/Contents/');
+            if (idx !== -1) return execP.slice(0, idx + 4);
+        }
+        return execP ? path.dirname(execP) : process.cwd();
+    };
+
+    const getPrefsFilePath = () => {
+        if (globalThis.__agCnPrefsPathOverride) return String(globalThis.__agCnPrefsPathOverride);
+        const baseDir = process.platform === 'win32'
+            ? (process.env.APPDATA || process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Roaming'))
+            : (process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'));
+        return path.join(baseDir, 'Antigravity', 'localization-prefs.json');
+    };
+
+    const normLocale = (raw, fallbackUseTw) => {
+        if (raw === 'zh-CN' || raw === 'zh-TW' || raw === 'en') return raw;
+        if (typeof fallbackUseTw === 'boolean') return fallbackUseTw ? 'zh-TW' : 'zh-CN';
+        return BAKED_LOCALE;
+    };
+    const normBrand = (raw) => (raw === 'english' || raw === 'hidden' || raw === 'translated') ? raw : BAKED_BRAND_TITLE;
+    const normPolicy = (raw) => (raw === 'manual' || raw === 'notify' || raw === 'auto') ? raw : 'manual';
+
+    const parseVer = (v) => {
+        const s = String(v || '').trim().replace(/^v/i, '').split('-')[0];
+        if (!s) return [0, 0, 0];
+        const p = s.split('.').map(x => { const n = parseInt(x, 10); return Number.isFinite(n) && n >= 0 ? n : 0; });
+        while (p.length < 3) p.push(0);
+        return p.slice(0, 3);
+    };
+    const cmpVer = (a, b) => {
+        const pa = parseVer(a), pb = parseVer(b);
+        for (let i = 0; i < 3; i++) { if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1; }
+        return 0;
+    };
+
+    const installDir = resolveInstallDir();
+    const installKey = path.resolve(installDir).toLowerCase();
+
+    const readAllPrefs = () => {
+        try {
+            const p = getPrefsFilePath();
+            if (!fs.existsSync(p)) return {};
+            const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+            return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        } catch (_e) {
+            return {};
+        }
+    };
+
+    const writeEntry = (entry) => {
+        try {
+            const p = getPrefsFilePath();
+            const all = readAllPrefs();
+            all[installKey] = entry;
+            fs.mkdirSync(path.dirname(p), { recursive: true });
+            fs.writeFileSync(p, JSON.stringify(all, null, 2), 'utf8');
+            return true;
+        } catch (_e) {
+            return false;
+        }
+    };
+
+    const rawAll = readAllPrefs();
+    const saved = rawAll[installKey] && typeof rawAll[installKey] === 'object' ? rawAll[installKey] : null;
+    const savedProb = saved && saved.probation && typeof saved.probation === 'object' ? saved.probation : null;
+
+    const state = {
+        locale: saved ? normLocale(saved.locale, saved.useTw) : BAKED_LOCALE,
+        brandTitle: saved ? normBrand(saved.brandTitle) : BAKED_BRAND_TITLE,
+        updatePolicy: saved ? normPolicy(saved.updatePolicy) : 'manual',
+        packVersion: PACK_VERSION,
+        stagedVersion: saved && typeof saved.stagedVersion === 'string' ? saved.stagedVersion : null,
+        safeMode: Boolean(saved && saved.safeMode === true),
+        probation: {
+            pending: Boolean(savedProb && savedProb.pending === true),
+            failures: Number.isInteger(savedProb && savedProb.failures) && savedProb.failures >= 0 ? savedProb.failures : 0
+        },
+        autoSync: Boolean(saved && saved.autoSync === true),
+        repoRoot: (saved && typeof saved.repoRoot === 'string' && saved.repoRoot) || BAKED_REPO_ROOT,
+        nodePath: (saved && typeof saved.nodePath === 'string' && saved.nodePath) || BAKED_NODE_PATH,
+        lastCheckedAt: saved && typeof saved.lastCheckedAt === 'string' ? saved.lastCheckedAt : null,
+        lastKnownRemoteVersion: saved && typeof saved.lastKnownRemoteVersion === 'string' ? saved.lastKnownRemoteVersion : null,
+        updatedAt: new Date().toISOString()
+    };
+
+    const persistState = () => {
+        state.updatedAt = new Date().toISOString();
+        return writeEntry({
+            locale: state.locale,
+            useTw: state.locale === 'zh-TW',
+            brandTitle: state.brandTitle,
+            updatePolicy: state.updatePolicy,
+            packVersion: state.packVersion,
+            stagedVersion: state.stagedVersion,
+            safeMode: state.safeMode,
+            probation: { pending: Boolean(state.probation.pending), failures: state.probation.failures },
+            autoSync: state.autoSync,
+            repoRoot: state.repoRoot,
+            nodePath: state.nodePath,
+            lastCheckedAt: state.lastCheckedAt,
+            lastKnownRemoteVersion: state.lastKnownRemoteVersion,
+            updatedAt: state.updatedAt
+        });
+    };
+
+    // 白屏熔断器（Probation）：仅写 safeMode: true，绝不触碰或覆盖磁盘上的 app.asar / app.asar.bak
+    if (!state.safeMode) {
+        if (state.probation.pending) {
+            state.probation.failures += 1;
+            if (state.probation.failures >= 2) {
+                state.safeMode = true;
+                state.probation.pending = false;
+            } else {
+                state.probation.pending = true;
+            }
+        } else {
+            state.probation.pending = true;
+        }
+        persistState();
+    }
+
+    const readRepoVersion = () => {
+        try {
+            if (!state.repoRoot) return PACK_VERSION;
+            const pkgPath = path.join(state.repoRoot, 'package.json');
+            if (!fs.existsSync(pkgPath)) return PACK_VERSION;
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : PACK_VERSION;
+        } catch (_e) {
+            return PACK_VERSION;
+        }
+    };
+
+    const checkDirWritable = (dirPath) => {
+        try {
+            if (!dirPath || !fs.existsSync(dirPath)) return false;
+            fs.accessSync(dirPath, fs.constants.W_OK);
+            return true;
+        } catch (_e) {
+            return false;
+        }
+    };
+
+    const resolveCanAutoRestartApply = () => {
+        if (process.platform !== 'win32') return false;
+        if (!state.repoRoot || !fs.existsSync(path.join(state.repoRoot, 'scripts', 'ensure_localized.js'))) return false;
+        const resourcesDir = fs.existsSync(path.join(installDir, 'resources')) ? path.join(installDir, 'resources') : installDir;
+        return checkDirWritable(resourcesDir);
+    };
+
+    const buildTerminalHint = () => {
+        if (process.platform === 'darwin') {
+            const cmd = 'install_mac.command';
+            return state.repoRoot ? ('cd "' + state.repoRoot + '" && ./' + cmd) : ('./' + cmd);
+        }
+        if (process.platform === 'linux') {
+            const flag = state.locale === 'zh-TW' ? ' --tw' : '';
+            return state.repoRoot ? ('cd "' + state.repoRoot + '" && ./install_linux.sh' + flag) : ('./install_linux.sh' + flag);
+        }
+        const bat = 'install_win.bat';
+        return state.repoRoot ? path.join(state.repoRoot, bat) : bat;
+    };
+
+    let cachedTransportSummary = null;
+    const resolveTransportSummary = (forceRefresh = false) => {
+        if (cachedTransportSummary && !forceRefresh) return cachedTransportSummary;
+        try {
+            if (state.repoRoot) {
+                const modPath = path.join(state.repoRoot, 'src', 'net_transport.js');
+                if (fs.existsSync(modPath)) {
+                    const netMod = require(modPath);
+                    if (netMod && typeof netMod.resolveTransportChain === 'function') {
+                        const chain = netMod.resolveTransportChain({ repoRoot: state.repoRoot, installDir });
+                        if (Array.isArray(chain) && chain.length > 0 && chain[0].label) {
+                            cachedTransportSummary = chain[0].label;
+                            return cachedTransportSummary;
+                        }
+                    }
+                }
+            }
+        } catch (_e) {}
+        cachedTransportSummary = 'direct';
+        return cachedTransportSummary;
+    };
+
+    const resolveHasRollback = () => {
+        try {
+            return Boolean(state.repoRoot && fs.existsSync(path.join(state.repoRoot, '.backup_prev', '.meta.json')));
+        } catch (_e) {
+            return false;
+        }
+    };
+
+    const getLivePrefs = () => ({
+        locale: state.locale,
+        brandTitle: state.brandTitle,
+        updatePolicy: state.updatePolicy,
+        safeMode: state.safeMode
+    });
+
+    const getState = () => {
+        const repoVersion = readRepoVersion();
+        const effectiveStaged = (repoVersion && cmpVer(repoVersion, PACK_VERSION) > 0)
+            ? repoVersion
+            : state.stagedVersion;
+        return {
+            runningVersion: PACK_VERSION,
+            repoVersion,
+            stagedVersion: effectiveStaged,
+            locale: state.locale,
+            brandTitle: state.brandTitle,
+            updatePolicy: state.updatePolicy,
+            safeMode: state.safeMode,
+            repoRoot: state.repoRoot,
+            installDir,
+            platform: process.platform,
+            canAutoRestartApply: resolveCanAutoRestartApply(),
+            transportSummary: resolveTransportSummary(),
+            hasRollback: resolveHasRollback(),
+            lastKnownRemoteVersion: state.lastKnownRemoteVersion,
+            lastCheckedAt: state.lastCheckedAt
+        };
+    };
+
+    const sidecarFrames = globalThis.__agCnSidecarFrames instanceof Set
+        ? globalThis.__agCnSidecarFrames
+        : (globalThis.__agCnSidecarFrames = new Set());
+
+    const broadcastPrefs = () => {
+        const live = getLivePrefs();
+        try { if (typeof globalThis.__agCnRefreshMenu === 'function') globalThis.__agCnRefreshMenu(); } catch (_e) {}
+        try { if (typeof globalThis.__agCnRefreshTray === 'function') globalThis.__agCnRefreshTray(); } catch (_e) {}
+        const el = getElectron();
+        if (el && el.BrowserWindow && typeof el.BrowserWindow.getAllWindows === 'function') {
+            for (const win of el.BrowserWindow.getAllWindows()) {
+                try {
+                    if (!win || (typeof win.isDestroyed === 'function' && win.isDestroyed())) continue;
+                    const wc = win.webContents;
+                    if (wc && (!wc.isDestroyed || !wc.isDestroyed()) && typeof wc.send === 'function') {
+                        wc.send('ag-cn:prefs-changed', live);
+                    }
+                } catch (_e) {}
+            }
+        }
+        const jsCall = 'window.__agCnApplyPrefs && window.__agCnApplyPrefs(' + JSON.stringify(live) + ');';
+        for (const frame of Array.from(sidecarFrames)) {
+            try {
+                if (!frame || (typeof frame.isDestroyed === 'function' && frame.isDestroyed())) {
+                    sidecarFrames.delete(frame);
+                    continue;
+                }
+                if (typeof frame.executeJavaScript === 'function') {
+                    Promise.resolve(frame.executeJavaScript(jsCall)).catch(() => {});
+                }
+            } catch (_e) {
+                sidecarFrames.delete(frame);
+            }
+        }
+    };
+
+    const setPrefs = (patch) => {
+        if (!patch || typeof patch !== 'object') {
+            return { ok: false, error: '无效的偏好参数' };
+        }
+        if (patch.locale !== undefined) {
+            if (patch.locale !== 'zh-CN' && patch.locale !== 'zh-TW' && patch.locale !== 'en') {
+                return { ok: false, error: '不支持的语言选项: ' + String(patch.locale) };
+            }
+            state.locale = patch.locale;
+        }
+        if (patch.brandTitle !== undefined) {
+            if (patch.brandTitle !== 'english' && patch.brandTitle !== 'hidden' && patch.brandTitle !== 'translated') {
+                return { ok: false, error: '不支持的品牌名模式: ' + String(patch.brandTitle) };
+            }
+            state.brandTitle = patch.brandTitle;
+        }
+        if (patch.updatePolicy !== undefined) {
+            if (patch.updatePolicy !== 'manual' && patch.updatePolicy !== 'notify' && patch.updatePolicy !== 'auto') {
+                return { ok: false, error: '不支持的更新策略: ' + String(patch.updatePolicy) };
+            }
+            state.updatePolicy = patch.updatePolicy;
+        }
+        if (typeof patch.safeMode === 'boolean') {
+            state.safeMode = patch.safeMode;
+            if (!patch.safeMode) {
+                state.probation.pending = false;
+                state.probation.failures = 0;
+            }
+        }
+        persistState();
+        broadcastPrefs();
+        return { ok: true, state: getState() };
+    };
+
+    const openPath = async (payload) => {
+        const target = payload && typeof payload === 'object' ? payload.target : null;
+        if (target !== 'repoRoot' && target !== 'installDir') {
+            return { ok: false, error: '非法路径目标：仅允许 repoRoot 或 installDir' };
+        }
+        const resolved = target === 'repoRoot' ? state.repoRoot : installDir;
+        if (!resolved || !fs.existsSync(resolved)) {
+            return { ok: false, error: '目录不存在: ' + String(resolved || '') };
+        }
+        const el = getElectron();
+        if (!el || !el.shell || typeof el.shell.openPath !== 'function') {
+            return { ok: false, error: 'shell.openPath 不可用' };
+        }
+        const errMsg = await el.shell.openPath(resolved);
+        return errMsg ? { ok: false, error: String(errMsg) } : { ok: true };
+    };
+
+    const loadSelfUpdater = () => {
+        if (!state.repoRoot) throw new Error('未配置汉化包目录 (repoRoot)');
+        const modPath = path.join(state.repoRoot, 'scripts', 'self_update.js');
+        if (!fs.existsSync(modPath)) throw new Error('未找到自更新模块: ' + modPath);
+        try { delete require.cache[require.resolve(modPath)]; } catch (_e) {}
+        return require(modPath);
+    };
+
+    const checkUpdate = async () => {
+        try {
+            const updater = loadSelfUpdater();
+            const res = await updater.checkUpdate({ repoRoot: state.repoRoot, installDir });
+            state.lastCheckedAt = new Date().toISOString();
+            if (res && res.ok && res.remoteVersion) {
+                state.lastKnownRemoteVersion = res.remoteVersion;
+            }
+            persistState();
+            return res;
+        } catch (err) {
+            return { ok: false, hasUpdate: false, remoteVersion: null, notes: '', transport: null, error: err && err.message ? err.message : String(err) };
+        }
+    };
+
+    const stageUpdate = async () => {
+        try {
+            const updater = loadSelfUpdater();
+            const res = await updater.stageAndApplyUpdate({ repoRoot: state.repoRoot, installDir });
+            const canAuto = resolveCanAutoRestartApply();
+            const hint = buildTerminalHint();
+            if (res && res.ok) {
+                if (res.updated && res.version) {
+                    state.stagedVersion = res.version;
+                    state.lastKnownRemoteVersion = res.version;
+                    persistState();
+                }
+                return {
+                    ok: true,
+                    updated: Boolean(res.updated),
+                    alreadyLatest: Boolean(res.alreadyLatest),
+                    version: res.version,
+                    transport: res.transport,
+                    needsTerminalApply: !canAuto,
+                    terminalHint: canAuto ? undefined : hint
+                };
+            }
+            return {
+                ok: false,
+                version: null,
+                transport: null,
+                needsTerminalApply: !canAuto,
+                terminalHint: canAuto ? undefined : hint,
+                error: (res && res.error) || '更新下载失败'
+            };
+        } catch (err) {
+            return { ok: false, version: null, transport: null, needsTerminalApply: true, terminalHint: buildTerminalHint(), error: err && err.message ? err.message : String(err) };
+        }
+    };
+
+    const applyRestart = async () => {
+        const canAuto = resolveCanAutoRestartApply();
+        const hint = buildTerminalHint();
+        if (!canAuto) {
+            return {
+                ok: false,
+                error: '当前系统或安装目录不支持应用内自动重启写入，请在终端手动执行安装脚本：' + hint,
+                terminalHint: hint
+            };
+        }
+        const ensureScript = path.join(state.repoRoot, 'scripts', 'ensure_localized.js');
+        const nodeBin = (state.nodePath && fs.existsSync(state.nodePath)) ? state.nodePath : 'node';
+        try {
+            const args = [
+                ensureScript,
+                '--after-update',
+                '--relaunch',
+                '--force-reinject',
+                '--install-dir', installDir,
+                '--parent-pid', String(process.pid),
+                '--brand-title', state.brandTitle
+            ];
+            if (state.locale === 'zh-TW') args.push('--tw');
+            else if (state.locale === 'zh-CN') args.push('--sc');
+            const child = childProcess.spawn(nodeBin, args, {
+                detached: true,
+                stdio: 'ignore',
+                cwd: state.repoRoot,
+                windowsHide: true
+            });
+            if (child && typeof child.unref === 'function') child.unref();
+            const el = getElectron();
+            if (el && el.app && typeof el.app.quit === 'function') {
+                setTimeout(() => { try { el.app.quit(); } catch (_e) {} }, 120);
+            }
+            return { ok: true };
+        } catch (err) {
+            return { ok: false, error: '拉起重启应用脚本失败: ' + (err && err.message ? err.message : String(err)), terminalHint: hint };
+        }
+    };
+
+    const rollback = async () => {
+        try {
+            const updater = loadSelfUpdater();
+            const res = updater.rollbackUpdate({ repoRoot: state.repoRoot });
+            if (res && res.ok) {
+                state.stagedVersion = res.restoredVersion && cmpVer(res.restoredVersion, PACK_VERSION) !== 0
+                    ? res.restoredVersion
+                    : null;
+                persistState();
+            }
+            return res;
+        } catch (err) {
+            return { ok: false, error: err && err.message ? err.message : String(err) };
+        }
+    };
+
+    const markHealthy = () => {
+        state.probation.pending = false;
+        state.probation.failures = 0;
+        persistState();
+        return { ok: true };
+    };
+
+    const registerIpc = (elMod) => {
+        const el = elMod || getElectron();
+        if (!el || !el.ipcMain || typeof el.ipcMain.handle !== 'function') return false;
+        if (el.ipcMain.__agCnHandlersRegistered) return true;
+        el.ipcMain.__agCnHandlersRegistered = true;
+        el.ipcMain.handle('ag-cn:get-state', () => getState());
+        el.ipcMain.handle('ag-cn:set-prefs', (_ev, patch) => setPrefs(patch));
+        el.ipcMain.handle('ag-cn:open-path', (_ev, payload) => openPath(payload));
+        el.ipcMain.handle('ag-cn:check-update', () => checkUpdate());
+        el.ipcMain.handle('ag-cn:stage-update', () => stageUpdate());
+        el.ipcMain.handle('ag-cn:apply-restart', () => applyRestart());
+        el.ipcMain.handle('ag-cn:rollback', () => rollback());
+        el.ipcMain.handle('ag-cn:mark-healthy', () => markHealthy());
+        return true;
+    };
+
+    globalThis.__agCnPick = (en, zhCN, zhTW) => {
+        if (state.safeMode || state.locale === 'en') return en;
+        return state.locale === 'zh-TW' ? zhTW : zhCN;
+    };
+
+    globalThis.__agCnMain = {
+        __initialized: true,
+        getLocale: () => (state.safeMode ? 'en' : state.locale),
+        getLivePrefs,
+        getState,
+        setPrefs,
+        openPath,
+        checkUpdate,
+        stageUpdate,
+        applyRestart,
+        rollback,
+        markHealthy,
+        broadcastPrefs,
+        registerIpc
+    };
+
+    registerIpc();
+})();
+/* --- AG-CN MAIN STATE END --- */`;
+}
+
+function patchMainEntryJs(mainContent, options = {}) {
+    const cleaned = cleanMainEntryJsContent(mainContent);
+    const stateBlock = buildMainStateCenterCode(options);
+    const strictMatch = cleaned.match(/^(['"]use strict['"];?\r?\n)/);
+    if (strictMatch) {
+        return strictMatch[1] + stateBlock + '\n' + cleaned.slice(strictMatch[1].length);
+    }
+    return stateBlock + '\n' + cleaned;
 }
 
 function patchUtilsJs(utilsContent, signatureStart, signatureEnd) {
@@ -105,7 +626,17 @@ function patchUtilsJs(utilsContent, signatureStart, signatureEnd) {
                     if (!isSidecar) return;
                     const winDestroyedLater = typeof win !== 'undefined' && win && win.isDestroyed?.();
                     if (frame.isDestroyed?.() || winDestroyedLater || hubContents.isDestroyed?.()) return;
-                    return frame.executeJavaScript(script);
+                    const reg = globalThis.__agCnSidecarFrames instanceof Set
+                        ? globalThis.__agCnSidecarFrames
+                        : (globalThis.__agCnSidecarFrames = new Set());
+                    reg.add(frame);
+                    return Promise.resolve(frame.executeJavaScript(script)).then(() => {
+                        if (frame.isDestroyed?.()) return;
+                        if (globalThis.__agCnMain && typeof globalThis.__agCnMain.getLivePrefs === 'function') {
+                            const live = globalThis.__agCnMain.getLivePrefs();
+                            return frame.executeJavaScript('window.__agCnApplyPrefs && window.__agCnApplyPrefs(' + JSON.stringify(live) + ');');
+                        }
+                    });
                 })
                 .catch((err) => {
                     console.warn('[汉化] Sidecar 注入失败:', err && err.message ? err.message : err);
@@ -149,9 +680,10 @@ function patchMenuJs(menuContent, useTw) {
     const menuTranslationJs = `
     /* --- MENU TRANSLATION START --- */
     // ==========================================
-    // Antigravity Native Menu Chinese Translation
+    // Antigravity Native Menu Multi-Locale Translation & Hot Refresh
     // ==========================================
-    const translations = ${useTw ? `{
+    const MENU_DEFAULT_LOCALE = ${useTw ? "'zh-TW'" : "'zh-CN'"};
+    const MENU_TRANSLATIONS = { 'zh-TW': {
         'File': '檔案',
         'Edit': '編輯',
         'View': '檢視',
@@ -339,7 +871,7 @@ function patchMenuJs(menuContent, useTw) {
         'Restart Main Language Server': '重新啟動主語言伺服器',
         'Clear Cache': '清除快取',
         'View Usage': '檢視用量'
-    }` : `{
+    }, 'zh-CN': {
         'File': '文件',
         'Edit': '编辑',
         'View': '视图',
@@ -526,14 +1058,147 @@ function patchMenuJs(menuContent, useTw) {
         'Restart Main Language Server': '重启主语言服务器',
         'Clear Cache': '清除缓存',
         'View Usage': '查看用量'
-    }`};
-    const lowerTranslations = Object.create(null);
-    for (const [k, v] of Object.entries(translations)) {
-        lowerTranslations[k.toLowerCase()] = v;
+    } };
+    const MENU_LOWER_TRANSLATIONS = { 'zh-CN': Object.create(null), 'zh-TW': Object.create(null) };
+    for (const loc of ['zh-CN', 'zh-TW']) {
+        for (const [k, v] of Object.entries(MENU_TRANSLATIONS[loc])) {
+            MENU_LOWER_TRANSLATIONS[loc][k.toLowerCase()] = v;
+        }
     }
+    const getMenuActiveLocale = () => {
+        if (globalThis.__agCnMain && typeof globalThis.__agCnMain.getLocale === 'function') {
+            return globalThis.__agCnMain.getLocale();
+        }
+        return MENU_DEFAULT_LOCALE;
+    };
+    const isMenuSafeMode = () => Boolean(globalThis.__agCnMain && typeof globalThis.__agCnMain.getLivePrefs === 'function' && globalThis.__agCnMain.getLivePrefs().safeMode);
+    const getMenuSelectedLocale = () => (globalThis.__agCnMain && typeof globalThis.__agCnMain.getLivePrefs === 'function'
+        ? globalThis.__agCnMain.getLivePrefs().locale
+        : MENU_DEFAULT_LOCALE);
+
+    function cloneTemplateList(list) {
+        if (!Array.isArray(list)) return [];
+        return list.filter(it => !(it && it._agCnSubmenu)).map(it => {
+            if (!it || typeof it !== 'object') return it;
+            const copy = { ...it };
+            if (Array.isArray(it.submenu)) copy.submenu = cloneTemplateList(it.submenu);
+            return copy;
+        });
+    }
+
+    function buildAgCnHelpSubmenuTemplate() {
+        const loc = getMenuActiveLocale();
+        const selectedLoc = getMenuSelectedLocale();
+        const safe = isMenuSafeMode();
+        const pick = (en, sc, tc) => (safe || loc === 'en') ? en : (loc === 'zh-TW' ? tc : sc);
+        const subItems = [
+            {
+                label: '简体中文',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'zh-CN',
+                click: () => { try { globalThis.__agCnMain && globalThis.__agCnMain.setPrefs({ locale: 'zh-CN', safeMode: false }); } catch (_e) {} }
+            },
+            {
+                label: '繁體中文',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'zh-TW',
+                click: () => { try { globalThis.__agCnMain && globalThis.__agCnMain.setPrefs({ locale: 'zh-TW', safeMode: false }); } catch (_e) {} }
+            },
+            {
+                label: 'English (原文)',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'en',
+                click: () => { try { globalThis.__agCnMain && globalThis.__agCnMain.setPrefs({ locale: 'en', safeMode: false }); } catch (_e) {} }
+            },
+            { type: 'separator' },
+            {
+                label: pick('Check Localization Updates...', '检查汉化更新...', '檢查漢化更新...'),
+                click: async () => {
+                    try {
+                        if (!globalThis.__agCnMain) return;
+                        const res = await globalThis.__agCnMain.checkUpdate();
+                        const dlg = electron_1 && electron_1.dialog;
+                        if (dlg && typeof dlg.showMessageBox === 'function') {
+                            const title = pick('Antigravity CN Localization Update', '汉化包更新检查', '漢化包更新檢查');
+                            const msg = !res || !res.ok
+                                ? pick('Update check failed: ', '检查更新失败：', '檢查更新失敗：') + String((res && res.error) || 'unknown')
+                                : (res.hasUpdate
+                                    ? pick('New version available: v', '发现新版本：v', '發現新版本：v') + res.remoteVersion + (res.notes ? ('\\n' + res.notes) : '')
+                                    : pick('Already up to date: v', '当前已是最新版本：v', '目前已是最新版本：v') + (res.localVersion || ''));
+                            dlg.showMessageBox({ type: 'info', title, message: msg, buttons: [pick('OK', '确定', '確定')] });
+                        }
+                    } catch (_e) {}
+                }
+            },
+            {
+                label: pick('Open Localization Folder', '打开汉化包目录', '開啟漢化包目錄'),
+                click: () => { try { globalThis.__agCnMain && globalThis.__agCnMain.openPath({ target: 'repoRoot' }); } catch (_e) {} }
+            }
+        ];
+        if (safe) {
+            subItems.push({ type: 'separator' });
+            subItems.push({
+                label: pick('Exit Safe Mode', '退出安全模式', '退出安全模式'),
+                click: () => { try { globalThis.__agCnMain && globalThis.__agCnMain.setPrefs({ safeMode: false }); } catch (_e) {} }
+            });
+        }
+        return {
+            _agCnSubmenu: true,
+            label: pick('Language & Localization (Antigravity CN)', '汉化与语言 (Antigravity CN)', '漢化與語言 (Antigravity CN)'),
+            submenu: subItems
+        };
+    }
+
+    function translateTemplateList(list, locale) {
+        const trans = locale === 'en' ? null : MENU_TRANSLATIONS[locale];
+        const lowerTrans = locale === 'en' ? null : MENU_LOWER_TRANSLATIONS[locale];
+        let helpTarget = null;
+        for (const item of list) {
+            if (!item || typeof item !== 'object') continue;
+            if (item._agCnSubmenu) continue;
+            const origLabel = item._origLabel !== undefined ? item._origLabel : (item.label || '');
+            item._origLabel = origLabel;
+            let mnemonic = '';
+            let cleanLabel = origLabel;
+            const m = origLabel.match(/&([a-zA-Z])/);
+            if (m) {
+                mnemonic = '(&' + m[1] + ')';
+                cleanLabel = origLabel.replace('&', '');
+            }
+            item._origCleanLabel = cleanLabel;
+            const normLabel = cleanLabel.replace(/…/g, '...').trim();
+            if (cleanLabel === 'Help' || item.role === 'help') {
+                helpTarget = item;
+            }
+            if (trans) {
+                const hit = trans[cleanLabel] || trans[normLabel] || trans[origLabel] || lowerTrans[normLabel.toLowerCase()];
+                if (hit) {
+                    item.label = hit + mnemonic;
+                } else if (/^Version\\s*([\\d\\.]*)$/i.test(cleanLabel)) {
+                    item.label = cleanLabel.replace(/^Version\\s*([\\d\\.]*)$/i, (_m, v) => v ? '版本 ' + v : '版本');
+                }
+            } else if (origLabel) {
+                item.label = origLabel;
+            }
+            if (Array.isArray(item.submenu)) {
+                translateTemplateList(item.submenu, locale);
+            }
+        }
+        if (helpTarget && Array.isArray(helpTarget.submenu)) {
+            helpTarget.submenu = helpTarget.submenu.filter(it => !(it && it._agCnSubmenu));
+            helpTarget.submenu.push({ _agCnSubmenu: true, type: 'separator' });
+            helpTarget.submenu.push(buildAgCnHelpSubmenuTemplate());
+        }
+    }
+
     function translateMenu(items) {
+        const locale = getMenuActiveLocale();
+        const trans = locale === 'en' ? null : MENU_TRANSLATIONS[locale];
+        const lowerTrans = locale === 'en' ? null : MENU_LOWER_TRANSLATIONS[locale];
         for (const item of items) {
-            let label = item.label || '';
+            if (!item || item._agCnSubmenu) continue;
+            if (item._origLabel === undefined) item._origLabel = item.label || '';
+            const label = item._origLabel;
             let mnemonic = '';
             let cleanLabel = label;
             const m = label.match(/&([a-zA-Z])/);
@@ -542,16 +1207,44 @@ function patchMenuJs(menuContent, useTw) {
                 cleanLabel = label.replace('&', '');
             }
             const normLabel = cleanLabel.replace(/…/g, '...').trim();
-            if (!item._origLabel) item._origLabel = label;
-            if (!item._origCleanLabel) item._origCleanLabel = cleanLabel;
-            const hit = translations[cleanLabel] || translations[normLabel] || translations[label] || lowerTranslations[normLabel.toLowerCase()];
-            if (hit) {
-                item.label = hit + mnemonic;
-            } else if (/^Version\\s*([\\d\\.]*)$/i.test(cleanLabel)) {
-                item.label = cleanLabel.replace(/^Version\\s*([\\d\\.]*)$/i, (match, v) => v ? "版本 " + v : "版本");
+            if (item._origCleanLabel === undefined) item._origCleanLabel = cleanLabel;
+            if (trans) {
+                const hit = trans[cleanLabel] || trans[normLabel] || trans[label] || lowerTrans[normLabel.toLowerCase()];
+                if (hit) {
+                    item.label = hit + mnemonic;
+                } else if (/^Version\\s*([\\d\\.]*)$/i.test(cleanLabel)) {
+                    item.label = cleanLabel.replace(/^Version\\s*([\\d\\.]*)$/i, (match, v) => v ? "版本 " + v : "版本");
+                } else {
+                    item.label = label;
+                }
+            } else {
+                item.label = label;
             }
             if (item.submenu && item.submenu.items) {
                 translateMenu(item.submenu.items);
+            }
+        }
+        const helpItem = items.find(it => it && (it._origCleanLabel === 'Help' || it.role === 'help'));
+        if (helpItem && helpItem.submenu && Array.isArray(helpItem.submenu.items)) {
+            const subItems = helpItem.submenu.items;
+            const existingIdx = subItems.findIndex(it => it && it._agCnSubmenu);
+            const built = buildAgCnHelpSubmenuTemplate();
+            if (existingIdx !== -1) {
+                subItems[existingIdx].label = built.label;
+                if (subItems[existingIdx].submenu && Array.isArray(subItems[existingIdx].submenu.items)) {
+                    subItems[existingIdx].submenu.items = built.submenu;
+                }
+            } else if (typeof helpItem.submenu.append === 'function' && electron_1 && typeof electron_1.MenuItem === 'function') {
+                try {
+                    const sep = new electron_1.MenuItem({ type: 'separator' });
+                    sep._agCnSubmenu = true;
+                    const entry = new electron_1.MenuItem(built);
+                    entry._agCnSubmenu = true;
+                    helpItem.submenu.append(sep);
+                    helpItem.submenu.append(entry);
+                } catch (_e) {}
+            } else {
+                subItems.push({ _agCnSubmenu: true, label: built.label, submenu: { items: built.submenu } });
             }
         }
     }
@@ -570,55 +1263,113 @@ function patchMenuJs(menuContent, useTw) {
     if (!electron_1.Menu._cnHooked) {
         electron_1.Menu._cnHooked = true;
         const origSetAppMenu = electron_1.Menu.setApplicationMenu.bind(electron_1.Menu);
+        const origBuildFromTemplate = typeof electron_1.Menu.buildFromTemplate === 'function'
+            ? electron_1.Menu.buildFromTemplate.bind(electron_1.Menu)
+            : null;
+        if (origBuildFromTemplate) {
+            electron_1.Menu.buildFromTemplate = function(tpl) {
+                if (Array.isArray(tpl) && !tpl._agCnTranslated) {
+                    globalThis.__agCnRawMenuTemplate = cloneTemplateList(tpl);
+                    const cloned = cloneTemplateList(tpl);
+                    cloned._agCnTranslated = true;
+                    translateTemplateList(cloned, getMenuActiveLocale());
+                    return origBuildFromTemplate(cloned);
+                }
+                return origBuildFromTemplate(tpl);
+            };
+        }
         electron_1.Menu.setApplicationMenu = function(m) {
+            globalThis.__agCnLastAppMenu = m;
             if (m && m.items) translateMenu(m.items);
             return origSetAppMenu(m);
+        };
+        globalThis.__agCnRefreshMenu = function() {
+            try {
+                if (Array.isArray(globalThis.__agCnRawMenuTemplate) && origBuildFromTemplate) {
+                    const cloned = cloneTemplateList(globalThis.__agCnRawMenuTemplate);
+                    cloned._agCnTranslated = true;
+                    translateTemplateList(cloned, getMenuActiveLocale());
+                    const rebuilt = origBuildFromTemplate(cloned);
+                    globalThis.__agCnLastAppMenu = rebuilt;
+                    origSetAppMenu(rebuilt);
+                    return true;
+                }
+                const lastMenu = globalThis.__agCnLastAppMenu || menu;
+                if (lastMenu && Array.isArray(lastMenu.items)) {
+                    translateMenu(lastMenu.items);
+                    origSetAppMenu(lastMenu);
+                    return true;
+                }
+            } catch (_e) {}
+            return false;
         };
     }
     translateMenu(menu.items);
     /* --- MENU TRANSLATION END --- */`;
 
+    let menuOut = menuCleaned.replace(
+        /electron_1\.Menu\.buildFromTemplate\(/g,
+        '/* --- MENU TEMPLATE CAPTURE START --- */((__agTpl) => { if (Array.isArray(__agTpl) && !__agTpl._agCnTranslated) { globalThis.__agCnRawMenuTemplate = __agTpl.map(it => it && typeof it === "object" ? { ...it, submenu: Array.isArray(it.submenu) ? it.submenu.map(s => s && typeof s === "object" ? { ...s } : s) : it.submenu } : it); } return electron_1.Menu.buildFromTemplate(__agTpl); })(/* --- MENU TEMPLATE CAPTURE END --- */'
+    );
     const targetStr = "electron_1.Menu.setApplicationMenu(menu);";
-    const idx = menuCleaned.indexOf(targetStr);
+    const idx = menuOut.indexOf(targetStr);
     if (idx !== -1) {
         console.log(`[修改] 菜单汉化注入成功！`);
-        return menuCleaned.substring(0, idx) + menuTranslationJs + "\n    " + menuCleaned.substring(idx);
+        return menuOut.substring(0, idx) + menuTranslationJs + "\n    " + menuOut.substring(idx);
     } else {
         console.warn(`[警告] 未能在 menu.js 中找到设定的插入点。`);
-        return menuCleaned;
+        return menuOut;
     }
 }
 
 function patchTrayJs(trayContent, useTw) {
     console.log(`[修改] 正在向 tray.js 注入任务栏菜单汉化...`);
     let trayCleaned = cleanTrayJsContent(trayContent);
-    const trayTranslationsJson = JSON.stringify(useTw ? {
-        'No agents running': '無執行中的代理',
-        'Open Antigravity': '開啟 Antigravity',
-        'Connect to WSL': '連線至 WSL',
-        'Reopen Locally': '在本機重新開啟',
-        'Quit': '結束'
-    } : {
-        'No agents running': '无运行中的智能体',
-        'Open Antigravity': '打开 Antigravity',
-        'Connect to WSL': '连接到 WSL',
-        'Reopen Locally': '在本地重新打开',
-        'Quit': '退出'
+    const defaultLoc = useTw ? 'zh-TW' : 'zh-CN';
+    const trayTablesJson = JSON.stringify({
+        'zh-CN': {
+            'No agents running': '无运行中的智能体',
+            'Open Antigravity': '打开 Antigravity',
+            'Connect to WSL': '连接到 WSL',
+            'Reopen Locally': '在本地重新打开',
+            'Quit': '退出'
+        },
+        'zh-TW': {
+            'No agents running': '無執行中的代理',
+            'Open Antigravity': '開啟 Antigravity',
+            'Connect to WSL': '連線至 WSL',
+            'Reopen Locally': '在本機重新開啟',
+            'Quit': '結束'
+        }
     });
-    const openPrefix = useTw ? '開啟 ' : '打开 ';
 
     const targetCreate = /function\s+createTray\s*\(([^)]*)\)\s*\{/;
     const replacementCreate = (match, args) => `function createTray(${args}) {
     /* --- TRAY TRANSLATION START --- */
-    const translations = ${trayTranslationsJson};
+    const __agTrayTables = ${trayTablesJson};
+    const __agTrayDefaultLocale = ${JSON.stringify(defaultLoc)};
+    const __agGetTrayLocale = () => (globalThis.__agCnMain && typeof globalThis.__agCnMain.getLocale === 'function' ? globalThis.__agCnMain.getLocale() : __agTrayDefaultLocale);
+    const __agTranslateTrayLabel = (origLabel) => {
+        if (!origLabel) return origLabel;
+        const loc = __agGetTrayLocale();
+        if (loc === 'en') return origLabel;
+        const tbl = __agTrayTables[loc] || __agTrayTables['zh-CN'];
+        if (tbl[origLabel]) return tbl[origLabel];
+        if (origLabel.startsWith('Open ')) return (loc === 'zh-TW' ? '開啟 ' : '打开 ') + origLabel.slice(5);
+        return origLabel;
+    };
+    const __agFormatTrayCount = (c) => {
+        const loc = __agGetTrayLocale();
+        if (loc === 'en') return (c > 0 ? c + ' agents' : 'No agents') + ' running';
+        if (loc === 'zh-TW') return c > 0 ? (c + ' 個代理執行中') : '無執行中的代理';
+        return c > 0 ? (c + ' 个智能体运行中') : '无运行中的智能体';
+    };
+    globalThis.__agTrayHelper = { translate: __agTranslateTrayLabel, formatCount: __agFormatTrayCount };
     if (typeof actions !== 'undefined' && Array.isArray(actions)) {
         for (const item of actions) {
             if (!item || !item.label) continue;
-            if (translations[item.label]) {
-                item.label = translations[item.label];
-            } else if (item.label.startsWith('Open ')) {
-                item.label = ${JSON.stringify(openPrefix)} + item.label.slice(5);
-            }
+            if (!item._agOrigLabel) item._agOrigLabel = item.label;
+            item.label = __agTranslateTrayLabel(item._agOrigLabel);
         }
     }
     /* --- TRAY TRANSLATION END --- */`;
@@ -635,8 +1386,38 @@ function patchTrayJs(trayContent, useTw) {
     const dblClickTarget = /tray\.setContextMenu\(contextMenu\);/;
     const dblClickReplacement = `tray.setContextMenu(contextMenu);
     /* --- TRAY DOUBLE CLICK START --- */
+    if (typeof tray !== 'undefined' && tray) {
+        globalThis.__agCnRefreshTray = () => {
+            try {
+                if (typeof actions !== 'undefined' && Array.isArray(actions)) {
+                    for (const item of actions) {
+                        if (!item || !item._agOrigLabel) continue;
+                        item.label = __agTranslateTrayLabel(item._agOrigLabel);
+                    }
+                    if (typeof electron_1 !== 'undefined' && electron_1 && electron_1.Menu && typeof electron_1.Menu.buildFromTemplate === 'function') {
+                        const rebuilt = electron_1.Menu.buildFromTemplate(actions);
+                        if (typeof tray.setContextMenu === 'function') tray.setContextMenu(rebuilt);
+                        return true;
+                    }
+                }
+                if (typeof contextMenu !== 'undefined' && contextMenu && Array.isArray(contextMenu.items)) {
+                    for (const it of contextMenu.items) {
+                        if (!it) continue;
+                        if (typeof it._agLastCount === 'number') {
+                            it.label = __agFormatTrayCount(it._agLastCount);
+                        } else if (it._agOrigLabel) {
+                            it.label = __agTranslateTrayLabel(it._agOrigLabel);
+                        }
+                    }
+                    if (typeof tray.setContextMenu === 'function') tray.setContextMenu(contextMenu);
+                    return true;
+                }
+            } catch (_e) {}
+            return false;
+        };
+    }
     if (typeof actions !== 'undefined' && Array.isArray(actions) && typeof tray !== 'undefined' && tray && typeof tray.on === 'function') {
-        const openAction = actions.find(item => item && typeof item.click === 'function' && !['Quit', '退出', '結束'].includes(item.label));
+        const openAction = actions.find(item => item && typeof item.click === 'function' && !['Quit', '退出', '結束'].includes(item._agOrigLabel || item.label));
         if (openAction) {
             tray.on('double-click', () => {
                 const wins = electron_1.BrowserWindow.getAllWindows();
@@ -654,9 +1435,7 @@ function patchTrayJs(trayContent, useTw) {
     });
 
     const countRegex = /countItem\.label\s*=\s*\([^;]{0,300}' running';/g;
-    const replacementCount = useTw
-        ? "countItem.label = count > 0 ? `${count} 個代理執行中` : '無執行中的代理';"
-        : "countItem.label = count > 0 ? `${count} 个智能体运行中` : '无运行中的智能体';";
+    const replacementCount = `countItem._agLastCount = count; countItem.label = (typeof globalThis !== 'undefined' && typeof globalThis.__agCnPick === 'function') ? globalThis.__agCnPick((count > 0 ? count + ' agents' : 'No agents') + ' running', count > 0 ? \`\${count} 个智能体运行中\` : '无运行中的智能体', count > 0 ? \`\${count} 個代理執行中\` : '無執行中的代理') : (${useTw ? "count > 0 ? `${count} 個代理執行中` : '無執行中的代理'" : "count > 0 ? `${count} 个智能体运行中` : '无运行中的智能体'"});`;
     trayPatched = trayPatched.replace(countRegex, (match) => {
         hitCount++;
         return `/* --- TRAY COUNT START:${Buffer.from(match, 'utf8').toString('base64')} --- */ ${replacementCount} /* --- TRAY COUNT END --- */`;
@@ -665,13 +1444,12 @@ function patchTrayJs(trayContent, useTw) {
     const targetInsert = /function\s+insertTrayMenuItem\s*\(\s*position\s*,\s*options\s*\)\s*\{/;
     const replacementInsert = `function insertTrayMenuItem(position, options) {
     /* --- TRAY INSERT TRANSLATION START --- */
-    const insertTranslations = ${trayTranslationsJson};
     if (options && options.label) {
-        if (insertTranslations[options.label]) {
-            options = { ...options, label: insertTranslations[options.label] };
-        } else if (options.label.startsWith('Open ')) {
-            options = { ...options, label: ${JSON.stringify(openPrefix)} + options.label.slice(5) };
-        }
+        const origLabel = options._agOrigLabel || options.label;
+        const translated = (globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.translate === 'function')
+            ? globalThis.__agTrayHelper.translate(origLabel)
+            : origLabel;
+        options = { ...options, _agOrigLabel: origLabel, label: translated };
     }
     /* --- TRAY INSERT TRANSLATION END --- */`;
     trayPatched = trayPatched.replace(targetInsert, () => {
@@ -692,14 +1470,13 @@ function patchLoadingOverlayJs(loadingContent, useTw) {
         return loadingContent;
     }
     console.log(`[修改] 正在向 loadingOverlay.js 注入加载页汉化...`);
-    const replacementText = useTw
-        ? '<div class="text">正在載入 Antigravity…</div>'
-        : '<div class="text">正在加载 Antigravity…</div>';
+    const fallbackText = useTw ? '正在載入 Antigravity…' : '正在加载 Antigravity…';
+    const dynamicText = `<div class="text">\${(typeof globalThis!=='undefined'&&typeof globalThis.__agCnPick==='function')?globalThis.__agCnPick('Loading Antigravity','正在加载 Antigravity…','正在載入 Antigravity…'):${JSON.stringify(fallbackText)}}</div>`;
 
     const out = loadingContent
-        .replace('<div class="text">Loading Antigravity</div>', replacementText)
-        .replace('<div class="text">反重力引擎已啟動，正在努力擺脫地心引力...</div>', replacementText)
-        .replace('<div class="text">反重力引擎已启动，正在努力摆脱地心引力...</div>', replacementText);
+        .replace('<div class="text">Loading Antigravity</div>', dynamicText)
+        .replace('<div class="text">反重力引擎已啟動，正在努力擺脫地心引力...</div>', dynamicText)
+        .replace('<div class="text">反重力引擎已启动，正在努力摆脱地心引力...</div>', dynamicText);
 
     if (out !== loadingContent) {
         console.log(`[修改] 加载页汉化注入成功！`);
@@ -926,23 +1703,20 @@ function buildUpdaterAutoHealHook(hookOptions) {
 function patchUpdaterJs(updaterContent, useTw, hookOptions = null) {
     console.log(`[修改] 正在向 updater.js 注入更新弹窗汉化...`);
     const cleaned = cleanUpdaterJsContent(updaterContent);
+    const pickExpr = (en, sc, tc) => `(typeof globalThis!=='undefined'&&typeof globalThis.__agCnPick==='function'?globalThis.__agCnPick(${en},${sc},${tc}):${useTw ? tc : sc})`;
     const targetOptions = `                title: 'Check for Updates',
                 message: 'No updates available',
                 buttons: ['OK'],`;
-    const replacementOptions = useTw
-        ? `                title: '檢查更新',
-                message: '目前沒有可用的更新',
-                buttons: ['好'],`
-        : `                title: '检查更新',
-                message: '暂无可用更新',
-                buttons: ['确定'],`;
+    const replacementOptions = `                title: ${pickExpr("'Check for Updates'", "'检查更新'", "'檢查更新'")},
+                message: ${pickExpr("'No updates available'", "'暂无可用更新'", "'目前沒有可用的更新'")},
+                buttons: ${pickExpr("['OK']", "['确定']", "['好']")},`;
 
     let out = cleaned
         .replace(targetOptions, replacementOptions)
-        .replace('MenuUpdateStep["CheckForUpdates"] = "Check for Updates";', `MenuUpdateStep["CheckForUpdates"] = ${useTw ? '"檢查更新"' : '"检查更新"'};`)
-        .replace('MenuUpdateStep["CheckingForUpdates"] = "Checking for Updates...";', `MenuUpdateStep["CheckingForUpdates"] = ${useTw ? '"正在檢查更新..."' : '"正在检查更新..."'};`)
-        .replace('MenuUpdateStep["DownloadingUpdate"] = "Downloading Update...";', `MenuUpdateStep["DownloadingUpdate"] = ${useTw ? '"正在下載更新..."' : '"正在下载更新..."'};`)
-        .replace('MenuUpdateStep["RestartToUpdate"] = "Restart to Update";', `MenuUpdateStep["RestartToUpdate"] = ${useTw ? '"重新啟動以更新"' : '"重启以更新"'};`);
+        .replace('MenuUpdateStep["CheckForUpdates"] = "Check for Updates";', `MenuUpdateStep["CheckForUpdates"] = ${pickExpr('"Check for Updates"', '"检查更新"', '"檢查更新"')};`)
+        .replace('MenuUpdateStep["CheckingForUpdates"] = "Checking for Updates...";', `MenuUpdateStep["CheckingForUpdates"] = ${pickExpr('"Checking for Updates..."', '"正在检查更新..."', '"正在檢查更新..."')};`)
+        .replace('MenuUpdateStep["DownloadingUpdate"] = "Downloading Update...";', `MenuUpdateStep["DownloadingUpdate"] = ${pickExpr('"Downloading Update..."', '"正在下载更新..."', '"正在下載更新..."')};`)
+        .replace('MenuUpdateStep["RestartToUpdate"] = "Restart to Update";', `MenuUpdateStep["RestartToUpdate"] = ${pickExpr('"Restart to Update"', '"重启以更新"', '"重新啟動以更新"')};`);
 
     const textPatched = out !== cleaned;
     if (textPatched) {
@@ -1304,16 +2078,93 @@ const MAIN_PROCESS_TEXT_TABLES = {
 
 const MAIN_PROCESS_PATCH_TARGETS = Object.keys(MAIN_PROCESS_TEXT_TABLES);
 
+const MAIN_PICK_START = '/* --- AG-CN MAIN-PICK START --- */';
+const MAIN_PICK_END = '/* --- AG-CN MAIN-PICK END --- */';
+
+function isValidJsExpr(expr) {
+    try {
+        // 仅做语法检查，不执行表达式
+        new Function(`return (${expr});`);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function tryBuildDynamicPickReplacement(needle, sc, tc) {
+    if (!needle || needle.startsWith('<') || needle.includes('<html') || needle.includes('</')) {
+        return null;
+    }
+    // 1. 对象属性形式（如 title: '...', buttons: [...],）
+    const propRe = /^((?:title|message|detail|label|buttons)\s*:\s*[\s\S]+?),$/;
+    const pmEn = propRe.exec(needle);
+    const pmSc = propRe.exec(sc);
+    const pmTc = propRe.exec(tc);
+    if (pmEn && pmSc && pmTc) {
+        const oEn = `{ ${pmEn[1]} }`;
+        const oSc = `{ ${pmSc[1]} }`;
+        const oTc = `{ ${pmTc[1]} }`;
+        if (isValidJsExpr(oEn) && isValidJsExpr(oSc) && isValidJsExpr(oTc)) {
+            return `...__agCnP(${oEn}, ${oSc}, ${oTc}),`;
+        }
+    }
+    // 2. showErrorBox('...', secondArg)
+    const errRe = /^showErrorBox\((['"`][\s\S]+?['"`]),\s*([^)]+)\)$/;
+    const emEn = errRe.exec(needle);
+    const emSc = errRe.exec(sc);
+    const emTc = errRe.exec(tc);
+    if (emEn && emSc && emTc && emEn[2] === emSc[2] && emEn[2] === emTc[2]) {
+        if (isValidJsExpr(emEn[1]) && isValidJsExpr(emSc[1]) && isValidJsExpr(emTc[1])) {
+            return `showErrorBox(__agCnP(${emEn[1]}, ${emSc[1]}, ${emTc[1]}), ${emEn[2]})`;
+        }
+    }
+    // 3. 独立 JS 字符串/模板字面量或数组表达式（如 '...', `...`, ['Password', who]）
+    const first = needle[0];
+    const last = needle[needle.length - 1];
+    const looksLikeExpr = (first === "'" && last === "'")
+        || (first === '"' && last === '"')
+        || (first === '`' && last === '`')
+        || (first === '[' && last === ']');
+    if (looksLikeExpr && isValidJsExpr(needle) && isValidJsExpr(sc) && isValidJsExpr(tc)) {
+        return `__agCnP(${needle}, ${sc}, ${tc})`;
+    }
+    return null;
+}
+
 function patchMainProcessModule(relPath, content, useTw) {
     const pairs = MAIN_PROCESS_TEXT_TABLES[relPath];
     if (!pairs) return content;
+    if (content.includes(MAIN_PICK_START)) return content;
     let out = content;
     let hitCount = 0;
+    let usedDynamicHelper = false;
+    const deferred = [];
     for (const [needle, sc, tc] of pairs) {
-        const replacement = useTw ? tc : sc;
-        if (out.includes(needle)) {
-            out = out.split(needle).join(replacement);
+        if (!out.includes(needle)) continue;
+        const dynamicExpr = tryBuildDynamicPickReplacement(needle, sc, tc);
+        const replacement = dynamicExpr || (useTw ? tc : sc);
+        if (replacement !== needle) {
+            if (dynamicExpr) {
+                const token = `\uE000AGCN_PICK_${deferred.length}\uE001`;
+                deferred.push([token, dynamicExpr]);
+                out = out.split(needle).join(token);
+                usedDynamicHelper = true;
+            } else {
+                out = out.split(needle).join(replacement);
+            }
             hitCount++;
+        }
+    }
+    for (const [token, expr] of deferred) {
+        out = out.split(token).join(expr);
+    }
+    if (usedDynamicHelper) {
+        const helperLine = `${MAIN_PICK_START}\nconst __agCnP=(e,s,t)=>(typeof globalThis!=='undefined'&&typeof globalThis.__agCnPick==='function'?globalThis.__agCnPick(e,s,t):(${useTw ? 't' : 's'}));\n${MAIN_PICK_END}\n`;
+        const strictMatch = out.match(/^(['"]use strict['"];?\r?\n)/);
+        if (strictMatch) {
+            out = strictMatch[1] + helperLine + out.slice(strictMatch[1].length);
+        } else {
+            out = helperLine + out;
         }
     }
     if (hitCount > 0) {
@@ -1330,6 +2181,9 @@ module.exports = {
     patchLoadingOverlayJs,
     patchUpdaterJs,
     patchMainProcessModule,
+    patchMainEntryJs,
+    buildMainStateCenterCode,
+    cleanMainEntryJsContent,
     MAIN_PROCESS_PATCH_TARGETS,
     isSafeLaunchArg,
     extractSafeLaunchArgsFromArgv

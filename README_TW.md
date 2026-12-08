@@ -1,10 +1,10 @@
 <div align="center">
 
-# Antigravity 2.0 智能編程中文語言套件 & 繁體中文引擎
+# Antigravity 2.0 智慧編程中文語言套件 & 執行期在地化引擎
 
-**零依賴純 Node.js 原生注入 · 獨立維護台灣標準術語 · 一鍵安裝與無損還原**
+**零依賴純 Node.js 原生注入 · 用戶端設定內即時三語熱切換 · 內建零依賴線上自更新 · 獨立維護台灣標準術語**
 
-[![Version](https://img.shields.io/badge/Antigravity-v2.37.0%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Version](https://img.shields.io/badge/Antigravity-v2.38.0%2B-blue?style=flat-square)](https://antigravity.google/download)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速開始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
@@ -12,39 +12,36 @@
 
 👉 **[簡體中文版說明文件 (Simplified Chinese README)](README.md)**
 
-[✨ 核心特色](#-核心特色) · [📸 效果預覽](#-效果預覽) · [🚀 快速開始](#-快速開始) · [❓ 常見問題](#-常見問題) · [🔌 進階功能](#-進階功能) · [🛠️ 原理與開發](#️-原理與開發)
+[📸 效果預覽](#-效果預覽) · [✨ 核心特色](#-核心特色) · [🚀 快速開始](#-快速開始) · [❓ 常見問題](#-常見問題) · [🔌 進階功能](#-進階功能) · [🛠️ 原理與開發](#️-原理與開發)
 
 </div>
 
----
-
-## ✨ 核心特色
-
-- **開箱即用，零依賴**：純 Node.js 原生解析並校驗重新封裝 `app.asar`，無需安裝 Python，三端（Windows / macOS / Linux）均內建一鍵指令碼。
-- **全量深度在地化**：涵蓋主介面、滑鼠懸浮提示 (Tooltip)、Sidecar 伴生面板（含 Swarm 與 `plugin://` 子框架）、頂部系統選單、系統匣與原生右鍵選單、主處理程序原生彈出視窗（結束確認、WSL/SSH 提示、裝置與 Passkey 選取等）、更新彈出視窗、載入動畫、設定面板及登入導覽頁。
-- **獨立維護台灣 `zh-TW` 術語**：非簡體字元直轉，依台灣開發者習慣與 VS Code / Google 台灣產品規範逐條審校（如「代理 / 設定 / 檔案 / 權杖 / 檢視」），並設自動化門禁防止非台灣用語迴流。
-- **嚴格內容隔離與可逆備份**：透過 `WeakMap` / `WeakSet` 與 Shadow DOM 穿透隔離程式碼編輯器、終端機與訊息正文；首次執行自動備份 `app.asar.bak`，隨時支援一鍵無損還原官方英文。
+> [!IMPORTANT]
+> **📌 尋找舊版（多指令碼靜態在地化模式）？**
+> 本專案自 **v2.38.0** 起已全面升級為 **「設定內三語即時熱切換 + 內建零依賴線上自更新 + 三端統一安裝入口」** 新架構，並作為主分支 (`main`) 長期維護。
+> 如果您偏好早期「獨立簡繁/解除安裝多個 `.bat` / `.command` 指令碼 + 單語言靜態注入」的使用方式，請前往歷史備份分支 👉 **[`legacy-classic`](https://github.com/qqxpee/antigravity2-cn/tree/legacy-classic)**（該分支僅作歷史封存備份，**不再更新維護**）。
 
 ---
 
 ## 📸 效果預覽
 
-> [!NOTE]
-> 以下截圖錄製於專案初期的 **Antigravity v2.0.11**（2026-06），僅供在地化效果與風格參考；目前已持續跟進支援至 **v2.37.0+**，最新版介面與新增面板（如 Swarm、Sidecar、外掛程式/MCP 市集、遠端自動化、原生彈出視窗等）皆已覆蓋。
+安裝完成後，開啟用戶端 **「設定 → 應用程式設定」**，即可直接看到原生融合的 **「漢化與語言 (Antigravity CN)」** 控制面板（圖為簡體介面示意，於面板中按一下 **`繁體中文`** 即可免重啟即時切換為台灣標準繁體介面）：
 
-<details>
-<summary><b>👉 點擊展開早期版本繁體中文化效果截圖（Antigravity v2.0.11 時期）</b></summary>
+![設定 -> 應用程式設定 -> 漢化與語言控制面板](./showimg/menu.png)
 
-### 1. 歡迎頁與登入新手引導
-![歡迎頁與登入新手引導](./showimg/showlogin_tw.png)
+- **介面語言即時熱切換**：一鍵於 `簡體中文` / `繁體中文` / `English (Original)` 間無縫切換，無需重新啟動，同步聯動主介面、Sidecar 伴生面板、頂部選單與系統匣。
+- **左上角品牌名稱即時自訂**：支援 `顯示英文 Antigravity`、`隱藏`、`顯示中文` 三種顯示方式，即時生效。
+- **語言套件更新原則與線上自更新**：預設 **僅手動檢查（零背景靜默連線）**，亦可依需求一鍵檢查更新或設為隨用戶端自動聯動更新；自動複用代理通道並保護本機設定。
 
-### 2. 主編輯器介面與選單
-![主編輯器介面與選單](./showimg/showmain_tw.png)
+---
 
-### 3. 詳細參數設定面板
-![詳細參數設定面板](./showimg/showmenu_tw.png)
+## ✨ 核心特色
 
-</details>
+- **設定內即時三語熱切換**：單次安裝同時內建台灣標準繁體中文、簡體中文與原版英文，後續隨時在用戶端 **「設定 → 應用程式設定」** 中免重啟即時切換，無需重複執行安裝指令碼。
+- **三端極簡統一入口**：Windows (`install_win.bat`)、macOS (`install_mac.command`)、Linux (`install_linux.sh`) 各僅保留 1 份統一入口指令碼，互動選擇初始語言（簡 / 繁）或一鍵解除安裝還原原版。
+- **獨立維護台灣 `zh-TW` 標準術語**：非簡體字元直轉，依台灣開發者習慣與 VS Code / Google 台灣產品規範逐條審校（如「代理 / 設定 / 檔案 / 權杖 / 檢視」），並設自動化門禁嚴防非台灣用語迴流。
+- **內建零依賴線上自更新 & 原子復原**：純 Node.js 原生傳輸層，自動支援 `proxy_config` / 系統環境變數的 SOCKS5（強制遠端 DNS 防洩漏）、HTTP CONNECT、直連及選用鏡像級聯；更新前強制 SHA-256 校驗與語法預檢，保留 `.backup_prev/` 支援一鍵復原，嚴格跳過 `proxy_config/` 與個人偏好設定。
+- **全量深度在地化 + 嚴格內容隔離 + 白屏熔斷保護**：涵蓋主介面、懸浮提示 (Tooltip)、Sidecar / Swarm / `plugin://` 子框架、選單、系統匣、主處理程序原生彈出視窗與載入頁；透過 `WeakMap` / `WeakSet` 與 Shadow DOM 穿透隔離程式碼編輯器、終端機與訊息正文；內建啟動健康偵測與白屏熔斷器，首次執行自動備份 `app.asar.bak`，隨時支援一鍵無損還原官方英文。
 
 ---
 
@@ -53,52 +50,52 @@
 ### 第 1 步：取得中文化套件（二選一）
 
 - **方法 A：直接下載 ZIP 壓縮檔（推薦新手 📦）**
-  1. 點選本頁右上角綠色的 **`Code`** 按鈕，選擇 **`Download ZIP`**。
-  2. 將壓縮檔**解壓縮至本機任意目錄**（例如 `Downloads` 資料夾）。
+  1. 點選本頁右上角綠色的 **`Code`** 按鈕選擇 **`Download ZIP`**（或前往 [Releases](https://github.com/qqxpee/antigravity2-cn/releases) 下載最新發行版壓縮檔）。
+  2. 將壓縮檔**解壓縮至本機固定目錄**（建議避開系統暫存目錄，方便後續於用戶端內一鍵線上自更新）。
 
-- **方法 B：透過 Git 複製（方便後續更新 💻）**
+- **方法 B：透過 Git 複製（方便開發者同步原始碼 💻）**
   ```bash
-  # 若處於受限網路環境且鏡像可用，可透過代理加速複製（如鏡像失效請更換其他可用代理）：
-  git clone https://mirror.ghproxy.com/https://github.com/qqxpee/antigravity2-cn.git
-
-  # 或直接使用官方位址（需本機代理）：
+  # 使用官方位址（需本機代理）：
   git clone https://github.com/qqxpee/antigravity2-cn.git
   ```
 
-### 第 2 步：一鍵安裝繁體中文
+### 第 2 步：執行統一入口指令碼
 
-1. **完全結束** Antigravity 軟體（確保背景進程已關閉）。
-2. 進入解壓縮或複製後的 `antigravity2-cn` 資料夾，依系統執行對應指令碼：
+1. **完全結束** Antigravity 軟體（確保系統匣與背景行程已關閉）。
+2. 進入 `antigravity2-cn` 資料夾，依系統執行對應指令碼：
 
-| 系統平台 | 一鍵安裝（繁體中文） | 一鍵解除安裝（還原英文） |
-| :--- | :--- | :--- |
-| **Windows** | 按兩下 **`双击安装繁体中文.bat`** | 按兩下 **`双击卸载还原官方英文.bat`** |
-| **macOS** | 按兩下 **`双击安装繁体中文.command`** | 按兩下 **`双击卸载还原官方英文.command`** |
-| **Linux** | 終端機執行 **`./install_linux.sh --tw`** | 終端機執行 **`./uninstall_linux.sh --tw`** |
+| 系統平台 | 一鍵安裝 / 選擇初始語言 / 解除安裝還原（三端統一入口） |
+| :--- | :--- |
+| **Windows** | 按兩下 **`install_win.bat`** |
+| **macOS** | 按兩下 **`install_mac.command`** |
+| **Linux** | 終端機執行 **`./install_linux.sh`** |
 
 > [!TIP]
 > Linux 若目標安裝目錄（如 `/opt/antigravity`）需要管理員權限，指令碼會自動透過 `sudo` 提權並正確清除目前使用者的 Electron 快取。
 
-3. 依提示選擇左上角品牌顯示方式：顯示英文 `Antigravity`（預設推薦）、不顯示品牌名稱，或顯示繁體中文品牌名。
-4. 執行完成後重新啟動 Antigravity 即可生效。
+3. 依互動提示完成兩項選擇：
+   - **操作與初始語言**：`[1]` 安裝簡體中文 / **`[2]` 安裝繁體中文** / `[3]` 解除安裝中文化，還原官方原版英文。
+   - **左上角品牌名稱**：`[1]` 顯示英文 `Antigravity`（推薦） / `[2]` 隱藏品牌名稱 / `[3]` 顯示中文品牌名稱。
+4. 完成後重新啟動 Antigravity 即可生效；**日後切換語言、變更品牌名稱、檢查套件更新，全部直接在用戶端「設定 → 應用程式設定」中操作即可！**
 
 > [!TIP]
-> **Windows 防自動更新失效小技巧**：Antigravity 官方在結束程式時可能會於背景靜默更新並覆寫回英文。建議可執行 `node scripts/ensure_localized.js --fix --launch --tw`（或於 **`启动Antigravity(自动检查汉化).bat`** 內加上 `--tw`）作為啟動捷徑，每次啟動前會自動檢查並在需要時補回繁體中文。
+> **Windows 防官方自動更新覆寫小技巧**：安裝中文化時已自動於 `updater.js` 注入輕量更新自癒掛鉤，官方自動更新後會自動重新注入中文化；如需手動作為自檢啟動指令，也可執行 `node scripts/ensure_localized.js --fix --launch --tw`。
 
 <details>
-<summary><b>⚙️ 命令列參數參考（<code>--tw</code> 與 <code>--brand-title</code>）</b></summary>
-
-如果您透過命令列直接執行 `localization_engine.js`，可使用 `--brand-title` 控制左上角品牌名：
+<summary><b>⚙️ 命令列非互動參數參考（自動化指令碼 / 進階使用者）</b></summary>
 
 ```bash
-# 預設推薦：左上角顯示 Antigravity
+# 安裝繁體中文，左上角顯示 Antigravity（推薦）
 node localization_engine.js --tw --brand-title english
 
-# 隱藏左上角品牌名
+# 安裝繁體中文，隱藏左上角品牌名稱
 node localization_engine.js --tw --brand-title hidden
 
-# 顯示繁體中文品牌名
+# 安裝繁體中文，顯示繁體中文品牌名稱
 node localization_engine.js --tw --brand-title translated
+
+# 一鍵解除安裝中文化，無損還原官方原版英文
+node localization_engine.js --huifu
 ```
 
 </details>
@@ -108,46 +105,54 @@ node localization_engine.js --tw --brand-title translated
 ## ❓ 常見問題
 
 <details>
-<summary><b>1. 提示「解包失敗」或缺少 Node.js / npm 環境怎麼辦？</b></summary>
+<summary><b>1. 提示「解包失敗」或缺少 Node.js 環境怎麼辦？</b></summary>
 
-- **原因**：中文化引擎依賴 Node.js 進行 ASAR 封裝解析。由於 Antigravity 本身基於 Node.js / Electron，多數情況下指令碼會自動復用環境。
-- **解決**：若極少數情況仍回報錯誤，請安裝 [Node.js](https://nodejs.org/)（LTS 版本即可），安裝後重新執行指令碼。
+- **原因**：中文化引擎依賴 Node.js 進行原生 ASAR 解析與重新封裝（無需 Python 或 `npm install`）。
+- **解決**：請前往 [Node.js 官網](https://nodejs.org/) 安裝 LTS 版本後重新執行對應系統的 `install_*` 指令碼。
 
 </details>
 
 <details>
 <summary><b>2. Windows 提示「權限不足」，或 macOS 提示「無法開啟」 / <code>EPERM</code> 怎麼辦？</b></summary>
 
-- **Windows**：對 `双击安装繁体中文.bat` 按右鍵，選擇 **「以系統管理員身分執行」**。
+- **Windows**：對 `install_win.bat` 按右鍵，選擇 **「以系統管理員身分執行」**。
 - **macOS 提示無權限 / 已損壞**：
-  - 於終端機執行 `chmod +x *.command` 授予執行權限；若被系統安全攔截，請在 **「系統設定 -> 隱私權與安全性」** 中按一下 **「仍要開啟」**。
-  - 本套件已內建自動 Ad-hoc 重新簽名機制，正常完成注入後不會提示應用程式損壞。
+  - 於終端機執行 `chmod +x install_mac.command` 授予執行權限；若被系統安全攔截，請在 **「系統設定 -> 隱私權與安全性」** 中按一下 **「仍要開啟」**。
+  - 引擎已內建自動 Ad-hoc 重新簽名機制，正常完成注入後不會提示應用程式損壞。
 - **macOS 輸入密碼後仍提示「目標目錄不可寫入」或 `EPERM`**：
   - 從 macOS 13 (Ventura) 起，修改 `/Applications` 中的應用程式會受系統「App 管理」（TCC）攔截，僅靠 `sudo` 無法繞過。
-  - 請前往 **「系統設定 -> 隱私權與安全性 -> App 管理」**，為您目前執行指令碼的終端機應用程式（如「終端機 / Terminal」、iTerm2、Warp、VS Code 內建終端機等，清單若無可按 `+` 手動新增）開啟權限；若仍失敗，再為同一終端機開啟 **「完全磁碟存取權限」**。
-  - 授權後請按 `Cmd+Q` **完全結束該終端機**並重新開啟，再執行指令碼（此權限依「發起操作的終端機應用程式」個別授權，改用其他終端機時需重新授權）。
+  - 請前往 **「系統設定 -> 隱私權與安全性 -> App 管理」**，為您執行指令碼的終端機應用程式（如「終端機 / Terminal」、iTerm2、Warp、VS Code 內建終端機等，清單若無可按 `+` 手動新增）開啟權限；若仍失敗，再為同一終端機開啟 **「完全磁碟存取權限」**。
+  - 授權後請按 `Cmd+Q` **完全結束該終端機**並重新開啟，再執行指令碼。
 
 </details>
 
 <details>
-<summary><b>3. 為什麼 Windows 更新後變回英文？macOS 如何升級新版？</b></summary>
+<summary><b>3. 為什麼 Windows 官方更新後變回英文？macOS 如何升級新版？</b></summary>
 
 - **平台機制差異**：
-  - **Windows**：Antigravity 內建 `electron-updater`（NSIS），在用戶端執行官方更新時會覆寫 `resources/app.asar`，導致原版更新後恢復為英文。
-  - **macOS**：中文化後應用程式套件採用本機 ad-hoc 重新簽名（`codesign --sign -`），designated requirement 僅符合目前套件自身的 `cdhash`。內建自動更新（`Squirrel.framework`）在驗證階段會攔截覆寫（`did not pass validation`），因此不會「更新後變回英文」，而是停留在舊版。
+  - **Windows**：Antigravity 內建 `electron-updater`（NSIS），執行官方更新時會覆寫 `resources/app.asar`。
+  - **macOS**：中文化後應用程式套件採用本機 Ad-hoc 重新簽名（`codesign --sign -`），內建 `Squirrel.framework` 在驗證階段會攔截覆寫，因此不會自動變回英文，而是停留在舊版。
 - **Windows 自動恢復與備援方式**：
-  - **更新後自動無感恢復（已內建，無需額外設定）**：安裝繁體中文化時會自動於 `dist/updater.js` 注入輕量更新掛鉤。當您在用戶端按一下 **「重新啟動以更新」** 時，掛鉤僅於更新瞬間按需啟動一次性背景自癒工作（`scripts/ensure_localized.js --after-update`），待 NSIS 安裝完成後自動沿用上次的簡繁 / 品牌偏好以 `--no-kill` 重新注入中文化，再自動啟動已中文化的新版本並結束。**平時 0 常駐行程、0 開機自啟項目**；解除安裝還原官方英文時掛鉤會隨備份一併清除；如需排查可檢視記錄檔 `%APPDATA%\Antigravity\after-update.log`。
-  - **手動下載安裝程式覆寫後**：若您是手動下載官方 `.exe` 覆寫安裝，完全結束軟體後重新按兩下 **`双击安装繁体中文.bat`** 即可。
-  - **自動自檢啟動器（選用備援）**：使用 `node scripts/ensure_localized.js --fix --launch --tw`（或於 **`启动Antigravity(自动检查汉化).bat`** 內加上 `--tw`）啟動軟體。啟動前會自動檢查 `app.asar` 是否含中文化標記；若已被官方更新覆寫且用戶端未執行，會沿用上次的 `--tw` / `--brand-title` 偏好以 `--no-kill` 重新注入後再拉起用戶端（若修復失敗會中止啟動並回報錯誤，不會直接啟動英文版；如需切換簡體可傳入 `--sc`）。
-- **macOS 升級方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下載最新版 DMG 覆寫安裝 `Antigravity.app`，再重新按兩下 **`双击安装繁体中文.command`** 即可。
+  - **更新後自動無感恢復（已內建）**：在用戶端按一下 **「重新啟動以更新」** 時，內建掛鉤會按需啟動一次性背景自癒工作（`scripts/ensure_localized.js --after-update`），待 NSIS 安裝完成後自動沿用上次的語言 / 品牌偏好重新注入中文化並拉起新版用戶端。**平時 0 常駐行程、0 開機自啟項目**；記錄檔位於 `%APPDATA%\Antigravity\after-update.log`。
+  - **手動覆寫安裝程式後**：若您手動下載官方 `.exe` 覆寫安裝，完全結束軟體後重新按兩下 **`install_win.bat`** 即可。
+- **macOS 升級方式**：前往 [antigravity.google/download](https://antigravity.google/download) 下載最新版 DMG 覆寫安裝 `Antigravity.app`，再重新按兩下 **`install_mac.command`** 即可。
 
 </details>
 
 <details>
-<summary><b>4. 在簡體中文 Windows 上執行繁體版指令碼提示亂碼怎麼辦？</b></summary>
+<summary><b>4. 如何切換簡體 / 繁體 / 英文，或徹底解除安裝還原官方原版？</b></summary>
 
-- 為相容繁體中文 Windows（字碼頁 `CP950`），`双击安装繁体中文.bat` 依 Big5 編碼儲存；在簡體中文 Windows（預設 `CP936`）直接按兩下時終端機提示會顯示亂碼。
-- 可在 CMD 中先切換字碼頁再執行：`chcp 950 && 双击安装繁体中文.bat`，或直接執行 `node localization_engine.js --tw --brand-title english`。
+- **日常切換語言（免重啟）**：直接開啟用戶端 **「設定 → 應用程式設定」** 中的 **「漢化與語言 (Antigravity CN)」** 卡片，一鍵即時切換 `簡體中文` / `繁體中文` / `English (Original)`。
+- **徹底解除安裝還原官方原版**：再次執行對應平台的統一指令碼（`install_win.bat` / `install_mac.command` / `./install_linux.sh`），選擇 **`[3]` 解除安裝中文化，還原官方原版英文**（或直接執行 `node localization_engine.js --huifu`）。
+
+</details>
+
+<details>
+<summary><b>5. 用戶端內按一下「檢查更新 / 下載並更新」提示受保護或連線失敗怎麼辦？</b></summary>
+
+- **Git 工作區保護**：如果您是透過 `git clone` 取得原始碼且本機存在未提交修改，自更新器會自動拒絕覆寫以防止破壞您的開發變更；請直接使用 `git pull` 同步。
+- **網路代理優先順序**：內建傳輸層依 `proxy_config/config.json` → `用戶端目錄/config.json` → 環境變數（`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`）→ 直連 → 選用鏡像的順序自動偵測，可在卡片底部「更新通道」列直接檢視目前生效通道。
+- **macOS / 唯讀目錄**：若目前套件目錄或用戶端目錄不可寫入，卡片會顯示可直接複製執行的終端機指令提示。
 
 </details>
 
@@ -155,21 +160,29 @@ node localization_engine.js --tw --brand-title translated
 
 ## 🔌 進階功能
 
-### 1. 網路透明代理自動注入（Windows 免 TUN 方案）
+### 1. 用戶端內線上自更新與白屏熔斷機制
 
-如果您處於網路受限環境（例如連線 Google AI / Gemini API 遇到限制），且不想開啟系統虛擬網卡 / 全域 TUN 模式，本專案支援在安裝中文化時**自動聯動注入 Windows 免 TUN 強制代理工具**（基於開源專案 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)**）。
-
-1. 前往 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)** 下載最新編譯好的代理檔案（通常包含 `.dll` 劫持模組如 `version.dll` 等，以及設定範本 `config.json`，具體檔名以該版本發布說明為準）。
-2. 在目前中文化專案根目錄新增 `proxy_config` 資料夾（已設定 `.gitignore` 本機排除，絕不會被 Git 提交）。
-3. 將所需的全部代理檔案（對應的 `.dll` 檔案，以及依本機代理連接埠如 `127.0.0.1:7890` / `18080` 編輯好的 `config.json`）放入 `proxy_config/` 目錄。
-   > [!WARNING]
-   > 引擎會將 `proxy_config/` 下的**所有檔案**同步複製到軟體安裝目錄，請勿在此資料夾中放置無關檔案或壓縮檔。
-4. 正常按兩下執行 **`双击安装繁体中文.bat`**：引擎將自動偵測 `proxy_config/`，一步完成「繁體中文化 + 代理模組注入/覆寫更新」，軟體更新後也無需每次手動複製 DLL。
-5. **零破壞設計**：未建立 `proxy_config/` 時維持 100% 純淨中文化；執行 **`双击卸载还原官方英文.bat`** 時僅還原官方英文，並保留已注入的代理檔案（如需移除可手動刪除）。
+- **預設零背景連線**：更新原則預設為 **`僅手動檢查（推薦·穩健）`**，不會在背景靜默發起網路請求；您可隨時按一下 **「檢查更新」**，或在下拉選單中主動啟用 **「隨用戶端啟動/更新自動檢查」**。
+- **原子取代與 N-1 復原**：下載的更新套件經 SHA-256 雜湊驗證與全量 JS 語法預檢後才套用，自動保留 `.backup_prev/` 上一版本快照，並依白名單嚴格跳過 `proxy_config/`、`scratch/` 與個人偏好設定檔。
+- **啟動白屏熔斷保護**：若某次官方用戶端大幅改版導致中文化層連續 2 次啟動健康偵測逾時，熔斷器會自動進入 **安全模式（原版英文渲染，不破壞 `app.asar.bak` 備份）**，確保您的工作流程永不中斷；待套件更新後即可從選單或設定卡片退出安全模式。
 
 ---
 
-### 2. 自訂與補充翻譯
+### 2. 網路透明代理自動注入（Windows 免 TUN 方案）
+
+如果您處於網路受限環境（例如連線 Google AI / Gemini API 遇到限制），且不想開啟系統虛擬網卡 / 全域 TUN 模式，本專案支援在安裝中文化時**自動聯動注入 Windows 免 TUN 強制代理工具**（基於開源專案 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)**）：
+
+1. 前往 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)** 下載最新編譯好的代理檔案（如 `.dll` 劫持模組及 `config.json`）。
+2. 在目前 `antigravity2-cn` 根目錄新增 `proxy_config` 資料夾（已加入 `.gitignore`，不會被 Git 提交，且**內建自更新會自動跳過保留**）。
+3. 將代理 `.dll` 與設定好本機代理連接埠（如 `socks5://127.0.0.1:18080` 或 `http://127.0.0.1:7890`）的 `config.json` 放入 `proxy_config/` 目錄。
+   > [!WARNING]
+   > 引擎會將 `proxy_config/` 下的**所有檔案**同步複製到軟體安裝目錄，請勿在此資料夾中放置無關檔案或壓縮檔。
+4. 正常按兩下執行 **`install_win.bat`** 並選擇 `[2]` 繁體中文：引擎將自動偵測 `proxy_config/`，一步完成「繁體中文化 + 代理模組注入/覆寫更新」，同時用戶端內的線上自更新也會自動複用此代理設定。
+5. **零破壞設計**：未建立 `proxy_config/` 時維持 100% 純淨中文化；解除安裝還原官方英文時會保留已注入的代理檔案。
+
+---
+
+### 3. 自訂與補充翻譯
 
 發現漏譯或想微調特定詞條時，可以直接讓 Antigravity 裡的 AI 幫您改，也可以手動編輯 JSON 詞典：
 
@@ -200,7 +213,7 @@ node localization_engine.js --tw --brand-title translated
 "Original English Text": "您的繁體中文翻譯"
 ```
 
-> 儲存後，**完全結束 Antigravity** 並重新執行 **`双击安装繁体中文.bat` / `.command`**（或 `./install_linux.sh --tw`）即可生效。
+> 儲存後，**完全結束 Antigravity** 並重新執行 **`install_win.bat` / `install_mac.command`**（或 `./install_linux.sh`）即可生效。
 
 ---
 
@@ -208,32 +221,32 @@ node localization_engine.js --tw --brand-title translated
 
 ### 1. 中文化原理與專案結構
 
-本引擎採用 **零依賴原生 ASAR 校驗重包模式**，專為 **Antigravity 2.0+** 的 Electron 架構設計：
+本引擎採用 **零依賴原生 ASAR 校驗重包 + 執行期雙態熱切換架構**，專為 **Antigravity 2.0+** 的 Electron 架構設計：
 
 <details>
 <summary><b>🔍 點擊展開注入原理與原始碼目錄詳情</b></summary>
 
 #### 注入與安全機制
 1. **自動釋放鎖與多級快取清除**：執行前自動偵測並安全關閉 Antigravity 進程；注入完成後遞迴清除 `Antigravity` / `Antigravity IDE` 頂層及 `Partitions/hub-browser-*` 等分區下的 `Cache`、`Code Cache`、`GPUCache` 位元組碼快取。
-2. **安全備份與交易保護**：首次執行建立原始 `app.asar.bak` 備份；建置候選封裝並逐檔通過 `node --check` 與完整性校驗後才原子替換，支援隨時無損還原。
+2. **安全備份與交易保護**：首次執行建立原始 `app.asar.bak` 備份；建置候選封裝並逐檔通過 `node --check` 與完整性校驗後才原子取代，支援隨時無損還原。
 3. **精準注入點**：
-   - `preload.js`：採用 `WeakMap` / `WeakSet` 與 Shadow DOM 穿透，啟動微任務合批的 `MutationObserver` 引擎，在嚴格隔離程式碼編輯器、終端機與訊息正文的前提下動態中文化介面，並攔截原生右鍵選單 IPC。
-   - `utils.js`：在主視窗載入並校驗目標來源後，向 Sidecar 伴生面板子框架（`http(s)://` 與 `plugin://`）注入動態中文化執行時。
-   - `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：中文化系統級標題列選單、系統匣選單、更新檢查彈出視窗以及啟動載入頁（`正在載入 Antigravity…`），並在 Windows 下向 `updater.js` 注入按需一次性更新自癒掛鉤。
-   - 主處理程序原生彈出視窗與內建頁面（`main.js`、`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：涵蓋結束確認視窗、macOS Dock 選單、WSL 初始化與錯誤提示、SSH 安全金鑰提示、裝置/Passkey 選取與彈出視窗連線安全資訊。
+   - `preload.js`：採用 `WeakMap` / `WeakSet` 精準節點追蹤與 Shadow DOM 穿透，內建 `SC + TW Diff` 緊湊詞典與 O(1) 語言切換引擎，在嚴格隔離程式碼編輯器、終端機與訊息正文的前提下動態中文化介面，並將「漢化與語言」控制卡片原生融入「設定 → 應用程式設定」；IPC 僅駐留 Preload 私有閉包，不向頁面 `window` 暴露特權介面。
+   - `utils.js`：在主視窗載入並校驗目標來源後，向 Sidecar 伴生面板子框架（`http(s)://` 與 `plugin://`）注入動態中文化執行期並廣播語言切換事件。
+   - `main.js` / `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：內建主處理程序狀態中心（`__agCnMain`）、白名單受控 IPC 橋接、啟動健康偵測與白屏熔斷器、系統級標題列選單/系統匣熱重新整理、啟動載入頁及 Windows 更新自癒掛鉤。
+   - 主處理程序原生彈出視窗與內建頁面（`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：全面涵蓋結束確認視窗、macOS Dock 選單、WSL/SSH 提示、裝置/Passkey 選取與彈出視窗連線安全資訊，皆支援依目前語言即時取值。
 
 #### 專案檔案結構
-- **`双击安装繁体中文.bat` / `.command` / `install_linux.sh`**：三端一鍵繁體安裝入口（Windows/macOS 另有簡體版，Linux 可加 `--tw`）。
-- **`双击卸载还原官方英文.bat` / `.command` / `uninstall_linux.sh`**：三端一鍵還原原版入口。
-- **`启动Antigravity(自动检查汉化).bat`**：Windows 自檢啟動器（加上 `--tw` 可用於繁體），自動偵測並修復被官方更新覆寫的中文化。
-- **`localization_engine.js`**：核心排程引擎（環境偵測、進程釋放、詞典編譯、快取清除、macOS `Info.plist` 校驗與自動重新簽名）。
+- **`install_win.bat` / `install_mac.command` / `install_linux.sh`**：Windows / macOS / Linux 三端各保留一份統一入口指令碼，互動選擇初始語言（簡體 / 繁體）或解除安裝還原原版。
+- **`localization_engine.js`**：核心排程引擎（環境偵測、進程釋放、簡繁差分詞典編譯、快取清除、macOS `Info.plist` 校驗與自動重新簽名）。
 - **`src/`**：模組化核心原始碼
-  - `preload_runtime.js`：前端 DOM 動態隔離與表驅動正規表達式引擎（含內容隔離、Shadow DOM 穿透與原生右鍵選單掛鉤）。
-  - `main_patches.js`：主處理程序補丁集（`preload.js`、`utils.js`、`menu.js`、`tray.js`、`loadingOverlay.js`、`updater.js` 及原生彈出視窗模組）。
+  - `preload_runtime.js`：前端 DOM 隔離、三語即時熱切換引擎與「設定 → 應用程式設定」控制卡片。
+  - `main_patches.js`：主處理程序狀態中心、受控 IPC 橋接、白屏熔斷器與原生選單/系統匣/彈出視窗熱重新整理補丁集。
+  - `net_transport.js`：零依賴跨平台網路傳輸層（支援 SOCKS5 遠端 DNS / HTTP CONNECT / 直連 / 選用鏡像級聯）。
   - `asar_patcher.js`：零依賴純 Node.js 二進位 ASAR 讀取、補丁寫入與完整性校驗器。
 - **`dicts/` / `dicts_tw/`**：簡繁雙語對照詞典（各 6 個 JSON 模組）。
-- **`scripts/`**：工程工具集（`compare_dicts.js` 簡繁對齊與禁用詞校驗、`dev_tool.js` 版本升級介面/MCP 掃描、`ensure_localized.js` 自檢啟動）。
-- **`tests/`**：基於 Node 原生 test runner 與 `jsdom` 的自動化回歸測試套件。
+- **`scripts/`**：工程工具集（`self_update.js` 原子自更新與復原、`build_release_bundle.js` CI 發布包建置、`compare_dicts.js` 簡繁對齊與禁用詞校驗、`dev_tool.js` 版本升級介面/MCP 掃描、`ensure_localized.js` 更新自癒與自檢啟動）。
+- **`.github/workflows/`**：`tests.yml`（雙平台回歸測試）與 `release.yml`（打 Tag 自動建置並發布 `manifest.json` + `runtime-bundle.json.gz` + ZIP）。
+- **`tests/`**：基於 Node 原生 test runner 與 `jsdom` 的全量回歸測試套件。
 
 </details>
 
@@ -259,8 +272,8 @@ node localization_engine.js --tw --brand-title translated
 | Audio / Video / Function / Token / Tab | **音訊** / **影片** / **函式** / **權杖** / **分頁** | ❌ 音頻 / 視頻 / 函數 / 令牌 / 標籤頁 / 選項卡 |
 | Quotes / Menu / Instance / Popup | **「」** / **選單** / **執行個體** / **彈出視窗** | ❌ “” / 菜單 / 實例 / 彈窗 |
 
-2. **語意與脈絡區分**：依英文原文區分多義詞，例如 `file` 譯為「**檔案**」、`document` 譯為「**文件**」；`Undo` 譯為「**復原**」、憑證 `revoked` 維持「**撤銷**」；`Unload/Unmount` 譯為「**卸載**」、`Uninstall` 譯為「**解除安裝**」。前端動態規則（[`src/preload_runtime.js`](src/preload_runtime.js)）與主處理程序補丁（[`src/main_patches.js`](src/main_patches.js)）均透過 `--tw` 旗標同步套用相同的台灣術語規範。
-3. **自動化品質門禁**：[`scripts/compare_dicts.js`](scripts/compare_dicts.js) 強制檢查簡繁詞典鍵值 **100% 對齊**，並掃描 `dicts_tw/` **零容忍**簡體字殘留、港式異體字（`啓`/`爲` 等）與非台灣慣用詞。繁體相關資源與參數統一以 **`tw` / `TW`** 為識別尾碼（`dicts_tw/`、`README_TW.md`、`showimg/*_tw.png`、`--tw`）。
+2. **語意與脈絡區分**：依英文原文區分多義詞，例如 `file` 譯為「**檔案**」、`document` 譯為「**文件**」；`Undo` 譯為「**復原**」、憑證 `revoked` 維持「**撤銷**」；`Unload/Unmount` 譯為「**卸載**」、`Uninstall` 譯為「**解除安裝**」。前端動態規則（[`src/preload_runtime.js`](src/preload_runtime.js)）與主處理程序補丁（[`src/main_patches.js`](src/main_patches.js)）均同步套用相同的台灣術語規範。
+3. **自動化品質門禁**：[`scripts/compare_dicts.js`](scripts/compare_dicts.js) 強制檢查簡繁詞典鍵值 **100% 對齊**，並掃描 `dicts_tw/` **零容忍**簡體字殘留、港式異體字（`啓`/`爲` 等）與非台灣慣用詞。繁體相關資源與參數統一以 **`tw` / `TW`** 為識別尾碼（`dicts_tw/`、`README_TW.md`、`--tw`）。
 
 </details>
 
@@ -299,13 +312,16 @@ node --check localization_engine.js
 node --check src/preload_runtime.js
 node --check src/main_patches.js
 node --check src/asar_patcher.js
+node --check src/net_transport.js
 node --check scripts/ensure_localized.js
+node --check scripts/self_update.js
+node --check scripts/build_release_bundle.js
 node --check scripts/compare_dicts.js
 node --check scripts/dev_tool.js
 node scripts/compare_dicts.js
 ```
 
-測試從目前原始碼產生翻譯指令碼，在 `jsdom` 與暫存資料夾中驗證內容隔離、表單值、Shadow DOM、Swarm/Sidecar 閘道、主處理程序彈出視窗 ASAR 校驗、多級快取清除及範本動態規則，不啟動或修改本機 Antigravity；GitHub Actions 會在 Windows 和 Linux 上自動執行上述檢查。
+測試從目前原始碼產生翻譯指令碼，在 `jsdom` 與暫存資料夾中驗證三語即時熱切換、網路傳輸代理/回退、原子自更新與復原、主處理程序熔斷與 IPC 白名單、內容隔離、Shadow DOM、Swarm/Sidecar 閘道、多級快取清除及範本動態規則，不啟動或修改本機 Antigravity；GitHub Actions 會在 Windows 和 Linux 上自動執行上述檢查。
 
 ---
 

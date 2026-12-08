@@ -1,5 +1,6 @@
 {
   "name": "antigravity2-cn",
+  "version": "2.38.0",
   "license": "MIT",
   "private": true,
   "scripts": {

@@ -53,12 +53,9 @@ done < <(
 )
 
 USE_TW=false
-HAS_BRAND_ARG=false
 for arg in "$@"; do
     if [ "$arg" = "--tw" ]; then
         USE_TW=true
-    elif [[ "$arg" == --brand-title* ]]; then
-        HAS_BRAND_ARG=true
     fi
 done
 
@@ -78,32 +75,8 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 EXTRA_ARGS=()
-if [ "$HAS_BRAND_ARG" = false ]; then
-    BRAND_MODE="english"
-    if [ -t 0 ]; then
-        if [ "$USE_TW" = true ]; then
-            echo "====== 正在安裝 Linux 版 Antigravity 繁體中文漢化 ======"
-            echo "請選擇左上角品牌顯示方式："
-            echo "[1] 顯示英文 Antigravity（推薦）"
-            echo "[2] 不顯示品牌名稱"
-            echo "[3] 顯示繁體中文品牌名"
-            printf "請輸入 1/2/3，直接 Enter 預設 1："
-        else
-            echo "====== 正在安装 Linux 版 Antigravity 中文汉化 ======"
-            echo "请选择左上角品牌显示方式："
-            echo "[1] 显示英文 Antigravity（推荐）"
-            echo "[2] 不显示品牌名"
-            echo "[3] 显示中文品牌名"
-            printf "请输入 1/2/3，直接回车默认 1："
-        fi
-        read -r BRAND_CHOICE
-        if [ "$BRAND_CHOICE" = "2" ]; then
-            BRAND_MODE="hidden"
-        elif [ "$BRAND_CHOICE" = "3" ]; then
-            BRAND_MODE="translated"
-        fi
-    fi
-    EXTRA_ARGS+=(--brand-title "$BRAND_MODE")
+if [ -t 0 ]; then
+    EXTRA_ARGS+=(--interactive)
 fi
 
 node localization_engine.js "${EXTRA_ARGS[@]}" "$@"

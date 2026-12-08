@@ -1,0 +1,325 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const crypto = require('node:crypto');
+const zlib = require('node:zlib');
+
+const { buildReleaseBundle } = require('../scripts/build_release_bundle');
+const {
+    checkUpdate,
+    stageAndApplyUpdate,
+    rollbackUpdate,
+    hasRollbackBackup,
+    validateBundleRelPath
+} = require('../scripts/self_update');
+const ensureLocalized = require('../scripts/ensure_localized');
+const { isTemporaryRepoDir } = require('../localization_engine');
+
+function listenServer(server) {
+    return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            server.removeListener('error', reject);
+            resolve(server.address().port);
+        });
+    });
+}
+
+function closeServer(server) {
+    return new Promise((resolve) => {
+        if (!server) return resolve();
+        server.close(() => resolve());
+        if (typeof server.closeAllConnections === 'function') {
+            server.closeAllConnections();
+        }
+    });
+}
+
+function createFakeRepo(rootDir, { version, dictLabel, batBytes, extraJs = null }) {
+    fs.mkdirSync(path.join(rootDir, 'dicts'), { recursive: true });
+    fs.mkdirSync(path.join(rootDir, 'dicts_tw'), { recursive: true });
+    fs.mkdirSync(path.join(rootDir, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(rootDir, 'scripts'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ name: 'antigravity2-cn', version }, null, 2));
+    fs.writeFileSync(path.join(rootDir, 'localization_engine.js'), `const VERSION = ${JSON.stringify(version)};\nmodule.exports = { VERSION };\n`);
+    fs.writeFileSync(path.join(rootDir, 'dicts', 'common.json'), JSON.stringify({ Hello: dictLabel }, null, 2));
+    fs.writeFileSync(path.join(rootDir, 'dicts_tw', 'common.json'), JSON.stringify({ Hello: dictLabel }, null, 2));
+    fs.writeFileSync(path.join(rootDir, 'src', 'net_transport.js'), 'module.exports = {};\n');
+    fs.writeFileSync(path.join(rootDir, 'scripts', 'ensure_localized.js'), 'module.exports = {};\n');
+    fs.writeFileSync(path.join(rootDir, 'scripts', 'self_update.js'), 'module.exports = {};\n');
+    fs.writeFileSync(path.join(rootDir, 'scripts', 'compare_dicts.js'), 'console.log("ok");\n');
+    fs.writeFileSync(path.join(rootDir, 'install_win.bat'), batBytes);
+    fs.writeFileSync(path.join(rootDir, 'install_mac.command'), '#!/bin/bash\necho ok\n', 'utf8');
+    if (extraJs) {
+        fs.writeFileSync(path.join(rootDir, 'src', extraJs.name), extraJs.content);
+    }
+}
+
+test('full build_release_bundle -> mock HTTP check/apply -> preserves proxy_config & GBK .bat -> rollback restores v1', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-self-update-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const v1Repo = path.join(tmpRoot, 'target_repo');
+    const v2Source = path.join(tmpRoot, 'v2_source');
+    const outDir = path.join(tmpRoot, 'dist_release');
+
+    // 模拟 GBK 编码 + CRLF 的 .bat 原始字节（含高位非 UTF-8 字节）
+    const gbkBatV1 = Buffer.from([0x40, 0x65, 0x63, 0x68, 0x6f, 0x20, 0xd6, 0xd0, 0xce, 0xc4, 0x31, 0x0d, 0x0a]);
+    const gbkBatV2 = Buffer.from([0x40, 0x65, 0x63, 0x68, 0x6f, 0x20, 0xd6, 0xd0, 0xce, 0xc4, 0x32, 0x0d, 0x0a]);
+
+    createFakeRepo(v1Repo, { version: '2.38.0', dictLabel: '你好 v1', batBytes: gbkBatV1 });
+    createFakeRepo(v2Source, {
+        version: '2.39.0',
+        dictLabel: '你好 v2',
+        batBytes: gbkBatV2,
+        extraJs: { name: 'new_helper.js', content: 'module.exports = { v: 2 };\n' }
+    });
+
+    // 用户的本地代理配置和 scratch 目录必须绝对保留
+    fs.mkdirSync(path.join(v1Repo, 'proxy_config'), { recursive: true });
+    fs.mkdirSync(path.join(v1Repo, 'scratch'), { recursive: true });
+    const proxyConfigContent = JSON.stringify({ proxy: { type: 'socks5', host: '127.0.0.1', port: 18080 } });
+    fs.writeFileSync(path.join(v1Repo, 'proxy_config', 'config.json'), proxyConfigContent);
+    fs.writeFileSync(path.join(v1Repo, 'scratch', 'keep.txt'), 'user-scratch');
+
+    const built = buildReleaseBundle({
+        repoRoot: v2Source,
+        outDir,
+        notes: 'Phase 2 test release'
+    });
+    assert.equal(built.version, '2.39.0');
+    assert.ok(fs.existsSync(built.manifestPath));
+    assert.ok(fs.existsSync(built.bundlePath));
+
+    const server = http.createServer((req, res) => {
+        if (req.url === '/manifest.json') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(fs.readFileSync(built.manifestPath));
+            return;
+        }
+        if (req.url === '/runtime-bundle.json.gz') {
+            res.writeHead(200, { 'Content-Type': 'application/gzip' });
+            res.end(fs.readFileSync(built.bundlePath));
+            return;
+        }
+        res.writeHead(404);
+        res.end('not found');
+    });
+    const port = await listenServer(server);
+    t.after(() => closeServer(server));
+
+    const manifestUrl = `http://127.0.0.1:${port}/manifest.json`;
+    const transports = [{ kind: 'direct', label: 'direct' }];
+
+    // 1. checkUpdate
+    const check = await checkUpdate({ repoRoot: v1Repo, manifestUrl, transports });
+    assert.equal(check.ok, true, check.error);
+    assert.equal(check.hasUpdate, true);
+    assert.equal(check.localVersion, '2.38.0');
+    assert.equal(check.remoteVersion, '2.39.0');
+    assert.equal(check.notes, 'Phase 2 test release');
+
+    // 2. stageAndApplyUpdate
+    const applied = await stageAndApplyUpdate({ repoRoot: v1Repo, manifestUrl, transports });
+    assert.equal(applied.ok, true, applied.error);
+    assert.equal(applied.updated, true);
+    assert.equal(applied.previousVersion, '2.38.0');
+    assert.equal(applied.version, '2.39.0');
+    assert.equal(hasRollbackBackup(v1Repo), true);
+    assert.equal(fs.existsSync(path.join(v1Repo, '.update_staging')), false);
+
+    // 验证更新后文件内容、GBK .bat 逐字节保真与白名单文件绝对保留
+    assert.equal(JSON.parse(fs.readFileSync(path.join(v1Repo, 'package.json'), 'utf8')).version, '2.39.0');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(v1Repo, 'dicts', 'common.json'), 'utf8')).Hello, '你好 v2');
+    assert.deepEqual(fs.readFileSync(path.join(v1Repo, 'install_win.bat')), gbkBatV2);
+    assert.equal(fs.existsSync(path.join(v1Repo, 'src', 'new_helper.js')), true);
+    assert.equal(fs.readFileSync(path.join(v1Repo, 'proxy_config', 'config.json'), 'utf8'), proxyConfigContent);
+    assert.equal(fs.readFileSync(path.join(v1Repo, 'scratch', 'keep.txt'), 'utf8'), 'user-scratch');
+
+    // 3. rollbackUpdate 精确还原 v1 并移除 v2 新增文件
+    const rolled = rollbackUpdate({ repoRoot: v1Repo });
+    assert.equal(rolled.ok, true, rolled.error);
+    assert.equal(rolled.restoredVersion, '2.38.0');
+    assert.equal(hasRollbackBackup(v1Repo), false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(v1Repo, 'package.json'), 'utf8')).version, '2.38.0');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(v1Repo, 'dicts', 'common.json'), 'utf8')).Hello, '你好 v1');
+    assert.deepEqual(fs.readFileSync(path.join(v1Repo, 'install_win.bat')), gbkBatV1);
+    assert.equal(fs.existsSync(path.join(v1Repo, 'src', 'new_helper.js')), false);
+    assert.equal(fs.readFileSync(path.join(v1Repo, 'proxy_config', 'config.json'), 'utf8'), proxyConfigContent);
+});
+
+test('rejects tampered SHA256, protected paths, broken JS syntax, and dirty Git repo without modifying files', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-self-update-guard-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const repoDir = path.join(tmpRoot, 'repo');
+    const srcV2 = path.join(tmpRoot, 'src_v2');
+    const outDir = path.join(tmpRoot, 'out');
+    createFakeRepo(repoDir, { version: '2.38.0', dictLabel: 'v1', batBytes: Buffer.from('echo 1\r\n') });
+    createFakeRepo(srcV2, { version: '2.39.0', dictLabel: 'v2', batBytes: Buffer.from('echo 2\r\n') });
+
+    const built = buildReleaseBundle({ repoRoot: srcV2, outDir });
+    const manifestObj = JSON.parse(fs.readFileSync(built.manifestPath, 'utf8'));
+    const validGz = fs.readFileSync(built.bundlePath);
+
+    let mode = 'tamper_gz';
+    const makeEvilBundle = (filesObj) => {
+        const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ schemaVersion: 1, version: '2.39.0', files: filesObj }), 'utf8'));
+        const hash = crypto.createHash('sha256').update(gz).digest('hex');
+        const m = {
+            schemaVersion: 1,
+            version: '2.39.0',
+            minUpdaterVersion: 1,
+            publishedAt: new Date().toISOString(),
+            notes: '',
+            bundleFile: 'runtime-bundle.json.gz',
+            bundleSha256: hash,
+            bundleSize: gz.length,
+            files: {}
+        };
+        return { gz, m };
+    };
+
+    const server = http.createServer((req, res) => {
+        if (mode === 'tamper_gz') {
+            if (req.url === '/manifest.json') {
+                res.writeHead(200);
+                res.end(JSON.stringify(manifestObj));
+                return;
+            }
+            const badGz = Buffer.from(validGz);
+            badGz[badGz.length - 1] ^= 0xff; // 篡改 1 字节但保持长度相同，触发 SHA256 校验失败
+            res.writeHead(200);
+            res.end(badGz);
+            return;
+        }
+        if (mode === 'protected_path') {
+            const payload = 'evil';
+            const hash = crypto.createHash('sha256').update(payload).digest('hex');
+            const { gz, m } = makeEvilBundle({
+                'proxy_config/config.json': { sha256: hash, encoding: 'utf8', content: payload }
+            });
+            res.writeHead(200);
+            res.end(req.url === '/manifest.json' ? JSON.stringify(m) : gz);
+            return;
+        }
+        if (mode === 'syntax_error') {
+            const badJs = 'function broken( { return 1;\n';
+            const hash = crypto.createHash('sha256').update(badJs).digest('hex');
+            const { gz, m } = makeEvilBundle({
+                'localization_engine.js': { sha256: hash, encoding: 'utf8', content: badJs }
+            });
+            res.writeHead(200);
+            res.end(req.url === '/manifest.json' ? JSON.stringify(m) : gz);
+            return;
+        }
+    });
+    const port = await listenServer(server);
+    t.after(() => closeServer(server));
+
+    const manifestUrl = `http://127.0.0.1:${port}/manifest.json`;
+    const transports = [{ kind: 'direct', label: 'direct' }];
+
+    // 1. 篡改 gz SHA256 拒绝
+    mode = 'tamper_gz';
+    const r1 = await stageAndApplyUpdate({ repoRoot: repoDir, manifestUrl, transports });
+    assert.equal(r1.ok, false);
+    assert.equal(r1.reason, 'bundle_sha256_mismatch');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(repoDir, 'package.json'), 'utf8')).version, '2.38.0');
+
+    // 2. 尝试覆盖 proxy_config 拒绝
+    mode = 'protected_path';
+    const r2 = await stageAndApplyUpdate({ repoRoot: repoDir, manifestUrl, transports });
+    assert.equal(r2.ok, false);
+    assert.equal(r2.reason, 'protected_path_violation');
+
+    // 3. 路径越界校验
+    assert.equal(validateBundleRelPath('../outside.js').ok, false);
+    assert.equal(validateBundleRelPath('C:\\Windows\\win.ini').ok, false);
+    assert.equal(validateBundleRelPath('AgentWork/plan.md').reason, 'protected_path_violation');
+    assert.equal(validateBundleRelPath('localization-prefs.json').reason, 'protected_path_violation');
+
+    // 4. 核心 JS 语法损坏拒绝且清理 staging
+    mode = 'syntax_error';
+    const r3 = await stageAndApplyUpdate({ repoRoot: repoDir, manifestUrl, transports });
+    assert.equal(r3.ok, false);
+    assert.equal(r3.reason, 'syntax_check_failed');
+    assert.equal(fs.existsSync(path.join(repoDir, '.update_staging')), false);
+
+    // 5. 脏 Git 仓库守卫拒绝覆盖
+    fs.mkdirSync(path.join(repoDir, '.git'), { recursive: true });
+    const r4 = await stageAndApplyUpdate({
+        repoRoot: repoDir,
+        manifestUrl,
+        transports,
+        spawnSyncFn: () => ({ status: 0, stdout: ' M dicts/common.json\n', stderr: '' })
+    });
+    assert.equal(r4.ok, false);
+    assert.equal(r4.reason, 'dirty_git_repo');
+});
+
+test('ensure_localized prefs compatibility, auto-only self-update trigger, and temporary repo dir hint', (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-pref-compat-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const prevAppData = process.env.APPDATA;
+    const prevXdg = process.env.XDG_CONFIG_HOME;
+    process.env.APPDATA = tmpRoot;
+    process.env.XDG_CONFIG_HOME = tmpRoot;
+    t.after(() => {
+        if (prevAppData === undefined) delete process.env.APPDATA;
+        else process.env.APPDATA = prevAppData;
+        if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = prevXdg;
+    });
+
+    // 1. 兼容旧版偏好（无 locale、无 updatePolicy）
+    const fakeInstall = path.join(tmpRoot, 'Antigravity');
+    const prefsPath = ensureLocalized.getPrefsFilePath();
+    fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
+    fs.writeFileSync(prefsPath, JSON.stringify({
+        [path.resolve(fakeInstall).toLowerCase()]: {
+            useTw: true,
+            brandTitle: 'hidden'
+        }
+    }));
+
+    const loaded = ensureLocalized.loadLocalizationPref(fakeInstall);
+    assert.equal(loaded.locale, 'zh-TW');
+    assert.equal(loaded.useTw, true);
+    assert.equal(loaded.brandTitle, 'hidden');
+    assert.equal(loaded.updatePolicy, 'manual');
+    assert.equal(loaded.safeMode, false);
+    assert.deepEqual(loaded.probation, { pending: false, failures: 0 });
+
+    // 写入新字段同时保持 useTw 同步
+    ensureLocalized.saveLocalizationPref(fakeInstall, { locale: 'en', updatePolicy: 'auto', brandTitle: 'translated' });
+    const loaded2 = ensureLocalized.loadLocalizationPref(fakeInstall);
+    assert.equal(loaded2.locale, 'en');
+    assert.equal(loaded2.useTw, false);
+    assert.equal(loaded2.updatePolicy, 'auto');
+    assert.equal(loaded2.brandTitle, 'translated');
+
+    // 2. trySelfUpdate 失败时优雅降级不抛异常
+    const logs = [];
+    const mockLogger = { log: (m) => logs.push(m), error: (m) => logs.push(m) };
+    const failRes = ensureLocalized.trySelfUpdate(
+        path.resolve(__dirname, '..'),
+        fakeInstall,
+        mockLogger,
+        () => ({ status: 1, stdout: JSON.stringify({ ok: false, reason: 'network', error: 'timeout' }), stderr: '' })
+    );
+    assert.equal(failRes.updated, false);
+    assert.ok(logs.some((line) => line.includes('已回退使用本地现有包继续注入')));
+
+    // 3. 临时/下载目录检测
+    assert.equal(isTemporaryRepoDir('C:\\Users\\demo\\Downloads\\antigravity2-cn'), true);
+    assert.equal(isTemporaryRepoDir('C:\\Users\\demo\\AppData\\Local\\Temp\\pkg'), true);
+    assert.equal(isTemporaryRepoDir('/Users/demo/Downloads/antigravity2-cn'), true);
+    assert.equal(isTemporaryRepoDir('D:\\Tools\\antigravity2-cn'), false);
+});

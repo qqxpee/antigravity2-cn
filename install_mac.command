@@ -84,35 +84,17 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
-# 检查是否已通过命令行传入 --brand-title
-HAS_BRAND_ARG=false
+# 检查是否已通过命令行传入 --install-dir
 HAS_CUSTOM_INSTALL_DIR=false
 for arg in "$@"; do
-    if [[ "$arg" == --brand-title* ]]; then
-        HAS_BRAND_ARG=true
-    elif [[ "$arg" == --install-dir* ]]; then
+    if [[ "$arg" == --install-dir* ]]; then
         HAS_CUSTOM_INSTALL_DIR=true
     fi
 done
 
 EXTRA_ARGS=()
-if [ "$HAS_BRAND_ARG" = false ]; then
-    BRAND_MODE="english"
-    if [ -t 0 ]; then
-        echo "====== 正在安装 macOS 版 Antigravity 中文汉化 ======"
-        echo "请选择左上角品牌显示方式："
-        echo "[1] 显示英文 Antigravity（推荐）"
-        echo "[2] 不显示品牌名"
-        echo "[3] 显示中文品牌名"
-        printf "请输入 1/2/3，直接回车默认 1："
-        read -r BRAND_CHOICE
-        if [ "$BRAND_CHOICE" = "2" ]; then
-            BRAND_MODE="hidden"
-        elif [ "$BRAND_CHOICE" = "3" ]; then
-            BRAND_MODE="translated"
-        fi
-    fi
-    EXTRA_ARGS+=(--brand-title "$BRAND_MODE")
+if [ -t 0 ]; then
+    EXTRA_ARGS+=(--interactive)
 fi
 
 if [ "$HAS_CUSTOM_INSTALL_DIR" = false ] && [ -d "/Applications/Antigravity.app" ]; then

@@ -6,7 +6,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 const repo = path.join(__dirname, '..');
-const launchers = ['双击安装中文汉化.command', '双击安装繁体中文.command', '双击卸载还原官方英文.command'];
+const launchers = ['install_mac.command'];
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 
 // macOS 双击脚本提权时不把用户的完整 PATH 交给 root：排在前面的可写目录里若有同名程序，会以 root 身份运行

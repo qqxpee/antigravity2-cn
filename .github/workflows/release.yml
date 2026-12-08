@@ -1,0 +1,84 @@
+name: Release Localization Bundle
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (default: v<package.json version>)'
+        required: false
+        default: ''
+      notes:
+        description: 'Release notes summary for manifest.json'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install test dependencies
+        run: npm ci
+
+      - name: Syntax, dictionary, and regression checks
+        shell: bash
+        run: |
+          node --check localization_engine.js
+          for f in src/*.js scripts/*.js; do
+            node --check "$f"
+          done
+          node scripts/compare_dicts.js
+          npm test
+
+      - name: Build manifest.json, runtime-bundle.json.gz, and human-friendly zip
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG_NAME="${INPUT_TAG}"
+          else
+            TAG_NAME="v${PKG_VERSION}"
+          fi
+          echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_ENV"
+          echo "PKG_VERSION=${PKG_VERSION}" >> "$GITHUB_ENV"
+
+          node scripts/build_release_bundle.js --out-dir dist_release --notes "${INPUT_NOTES}"
+          git archive --format=zip --prefix="antigravity2-cn-${PKG_VERSION}/" -o "dist_release/antigravity2-cn-${PKG_VERSION}.zip" HEAD
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          ASSETS=(
+            "dist_release/manifest.json"
+            "dist_release/runtime-bundle.json.gz"
+            "dist_release/antigravity2-cn-${PKG_VERSION}.zip"
+          )
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" "${ASSETS[@]}" --clobber
+          else
+            NOTES_ARG="${INPUT_NOTES:-Antigravity2-CN ${TAG_NAME}}"
+            gh release create "${TAG_NAME}" "${ASSETS[@]}" --title "${TAG_NAME}" --notes "${NOTES_ARG}"
+          fi
