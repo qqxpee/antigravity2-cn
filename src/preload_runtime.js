@@ -4477,6 +4477,18 @@
             policyManual: '仅手动检查（推荐·稳健）',
             policyNotify: '仅提示新版本',
             policyAuto: '随客户端自动更新',
+            channelLabel: '更新通道',
+            channelDesc: '默认自动检测；选 GitHub 加速镜像可不经过本机代理，节省机场流量。',
+            channelAuto: '自动检测（默认）',
+            channelMirror: 'GitHub 加速镜像（不走本机代理）',
+            channelProxy: '自定义代理（SOCKS5 / HTTP）',
+            channelDirect: '仅直连 GitHub',
+            mirrorPlaceholder: 'https://ghfast.top/',
+            proxyPlaceholder: 'socks5://127.0.0.1:18080 或 http://127.0.0.1:7890',
+            btnSave: '保存',
+            btnChange: '更改',
+            channelSaved: '更新通道已保存',
+            repoUpdated: '汉化包目录已更新',
             versionLabel: '汉化包版本与更新',
             runningPrefix: '当前运行 v',
             stagedPrefix: '已就绪待重启 v',
@@ -4516,6 +4528,18 @@
             policyManual: '僅手動檢查（推薦·穩健）',
             policyNotify: '僅提示新版本',
             policyAuto: '隨用戶端自動更新',
+            channelLabel: '更新通道',
+            channelDesc: '預設自動偵測；選 GitHub 加速鏡像可不經過本機代理，節省代理流量。',
+            channelAuto: '自動偵測（預設）',
+            channelMirror: 'GitHub 加速鏡像（不走本機代理）',
+            channelProxy: '自訂代理（SOCKS5 / HTTP）',
+            channelDirect: '僅直連 GitHub',
+            mirrorPlaceholder: 'https://ghfast.top/',
+            proxyPlaceholder: 'socks5://127.0.0.1:18080 或 http://127.0.0.1:7890',
+            btnSave: '儲存',
+            btnChange: '變更',
+            channelSaved: '更新通道已儲存',
+            repoUpdated: '漢化包目錄已更新',
             versionLabel: '漢化包版本與更新',
             runningPrefix: '目前執行 v',
             stagedPrefix: '已就緒待重啟 v',
@@ -4555,6 +4579,18 @@
             policyManual: 'Manual only (Recommended)',
             policyNotify: 'Notify on new version',
             policyAuto: 'Auto-update with client',
+            channelLabel: 'Update Transport',
+            channelDesc: 'Auto-detect by default; use a GitHub mirror to bypass your local VPN/proxy.',
+            channelAuto: 'Auto-detect (Default)',
+            channelMirror: 'GitHub Mirror (Skip local proxy)',
+            channelProxy: 'Custom Proxy (SOCKS5 / HTTP)',
+            channelDirect: 'Direct to GitHub only',
+            mirrorPlaceholder: 'https://ghfast.top/',
+            proxyPlaceholder: 'socks5://127.0.0.1:18080 or http://127.0.0.1:7890',
+            btnSave: 'Save',
+            btnChange: 'Change',
+            channelSaved: 'Update transport saved',
+            repoUpdated: 'Pack folder updated',
             versionLabel: 'Pack Version & Updates',
             runningPrefix: 'Running v',
             stagedPrefix: 'Ready to apply v',
@@ -4806,6 +4842,86 @@
         });
         card.appendChild(buildSettingRow(copy.policyLabel, copy.policyDesc, policySelect));
 
+        // 3.5 更新通道（支持自动 / GitHub 加速镜像 / 自定义代理 / 仅直连）
+        const curChannel = (st.updateChannel === 'mirror' || st.updateChannel === 'proxy' || st.updateChannel === 'direct')
+            ? st.updateChannel
+            : 'auto';
+        const channelSelect = document.createElement('select');
+        channelSelect.setAttribute('data-ag-cn-control', 'update-channel');
+        channelSelect.disabled = cardBusy;
+        channelSelect.style.cssText = 'padding:4px 8px;font-size:12px;border-radius:6px;border:1px solid var(--border, rgba(128,128,128,0.35));background:transparent;color:inherit;cursor:pointer;';
+        for (const [cVal, cText] of [
+            ['auto', copy.channelAuto],
+            ['mirror', copy.channelMirror],
+            ['proxy', copy.channelProxy],
+            ['direct', copy.channelDirect]
+        ]) {
+            const opt = document.createElement('option');
+            opt.value = cVal;
+            opt.textContent = cText;
+            if (curChannel === cVal) opt.selected = true;
+            channelSelect.appendChild(opt);
+        }
+        channelSelect.addEventListener('change', async () => {
+            const nextCh = channelSelect.value;
+            const patch = { updateChannel: nextCh };
+            if (nextCh === 'mirror' && !st.updateMirrorUrl) {
+                patch.updateMirrorUrl = 'https://ghfast.top/';
+            }
+            const res = await ipcRenderer.invoke('ag-cn:set-prefs', patch);
+            if (res && res.ok) {
+                if (res.state) cardState = res.state;
+                cardStatusIsError = false;
+                cardStatusText = copy.channelSaved;
+            } else if (res && res.error) {
+                cardStatusIsError = true;
+                cardStatusText = res.error;
+            }
+            renderAppearanceCard();
+        });
+        card.appendChild(buildSettingRow(copy.channelLabel, copy.channelDesc, channelSelect));
+
+        if (curChannel === 'mirror' || curChannel === 'proxy') {
+            const urlRow = document.createElement('div');
+            urlRow.style.cssText = 'padding:8px 12px;display:flex;align-items:center;gap:8px;';
+            const urlInput = document.createElement('input');
+            urlInput.type = 'text';
+            urlInput.setAttribute('data-ag-cn-control', curChannel === 'mirror' ? 'mirror-url' : 'proxy-url');
+            urlInput.disabled = cardBusy;
+            urlInput.placeholder = curChannel === 'mirror' ? copy.mirrorPlaceholder : copy.proxyPlaceholder;
+            urlInput.value = curChannel === 'mirror'
+                ? (st.updateMirrorUrl || 'https://ghfast.top/')
+                : (st.updateProxyUrl || '');
+            urlInput.style.cssText = 'flex:1;min-width:0;padding:4px 8px;font-size:12px;border-radius:6px;border:1px solid var(--border, rgba(128,128,128,0.35));background:transparent;color:inherit;outline:none;';
+
+            const saveCustomUrl = async () => {
+                const rawVal = urlInput.value.trim();
+                const patch = curChannel === 'mirror'
+                    ? { updateChannel: 'mirror', updateMirrorUrl: rawVal }
+                    : { updateChannel: 'proxy', updateProxyUrl: rawVal };
+                const res = await ipcRenderer.invoke('ag-cn:set-prefs', patch);
+                if (res && res.ok) {
+                    if (res.state) cardState = res.state;
+                    cardStatusIsError = false;
+                    cardStatusText = copy.channelSaved;
+                } else {
+                    cardStatusIsError = true;
+                    cardStatusText = (res && res.error) || '保存失败';
+                }
+                renderAppearanceCard();
+            };
+
+            urlInput.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    saveCustomUrl().catch(() => {});
+                }
+            });
+            urlRow.appendChild(urlInput);
+            urlRow.appendChild(createPillButton(copy.btnSave, false, cardBusy, saveCustomUrl));
+            card.appendChild(urlRow);
+        }
+
         // 4. 版本与操作区
         const versionParts = [copy.runningPrefix + (st.runningVersion || PACK_VERSION)];
         const hasStaged = Boolean(st.stagedVersion && st.stagedVersion !== st.runningVersion);
@@ -4949,7 +5065,7 @@
         footer.className = 'text-muted-foreground';
         footer.style.cssText = 'padding:8px 12px;font-size:11px;line-height:1.6;opacity:0.78;display:flex;flex-direction:column;gap:3px;';
 
-        const makePathLine = (label, value, targetKey) => {
+        const makePathLine = (label, value, targetKey, allowChange) => {
             const line = document.createElement('div');
             line.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
             const span = document.createElement('span');
@@ -4967,11 +5083,39 @@
                 });
                 line.appendChild(openBtn);
             }
+            if (allowChange) {
+                const changeBtn = document.createElement('button');
+                changeBtn.type = 'button';
+                changeBtn.textContent = '[' + copy.btnChange + ']';
+                changeBtn.setAttribute('data-ag-cn-change', targetKey);
+                changeBtn.disabled = cardBusy;
+                changeBtn.style.cssText = 'background:transparent;border:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:11px;';
+                changeBtn.addEventListener('click', async () => {
+                    try {
+                        const res = await ipcRenderer.invoke('ag-cn:pick-repo-root');
+                        if (!res || res.canceled) return;
+                        if (res.ok) {
+                            if (res.state) cardState = res.state;
+                            cardStatusIsError = false;
+                            cardStatusText = copy.repoUpdated;
+                        } else {
+                            cardStatusIsError = true;
+                            cardStatusText = res.error || '目录无效';
+                        }
+                        renderAppearanceCard();
+                    } catch (e) {
+                        cardStatusIsError = true;
+                        cardStatusText = e && e.message ? e.message : String(e);
+                        renderAppearanceCard();
+                    }
+                });
+                line.appendChild(changeBtn);
+            }
             return line;
         };
 
-        footer.appendChild(makePathLine(copy.repoDirLabel, st.repoRoot, 'repoRoot'));
-        footer.appendChild(makePathLine(copy.installDirLabel, st.installDir, 'installDir'));
+        footer.appendChild(makePathLine(copy.repoDirLabel, st.repoRoot, 'repoRoot', true));
+        footer.appendChild(makePathLine(copy.installDirLabel, st.installDir, 'installDir', false));
         const transportLine = document.createElement('div');
         transportLine.textContent = copy.transportLabel + (st.transportSummary || 'direct');
         footer.appendChild(transportLine);

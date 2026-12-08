@@ -168,7 +168,16 @@ test('Phase 5 Settings -> Application control card mounts once in preload, keeps
             if (ch === 'ag-cn:get-state') return { ...state };
             if (ch === 'ag-cn:set-prefs') {
                 state = { ...state, ...payload };
+                if (state.updateChannel === 'mirror' && state.updateMirrorUrl) {
+                    state.transportSummary = 'mirror (' + state.updateMirrorUrl + ')';
+                } else if (state.updateChannel === 'direct') {
+                    state.transportSummary = 'direct (forced)';
+                }
                 return { ok: true, state: { ...state } };
+            }
+            if (ch === 'ag-cn:pick-repo-root') {
+                state.repoRoot = 'D:\\custom\\antigravity2-cn';
+                return { ok: true, canceled: false, repoRoot: state.repoRoot, state: { ...state } };
             }
             if (ch === 'ag-cn:check-update') {
                 state.lastCheckedAt = new Date().toISOString();
@@ -238,6 +247,24 @@ test('Phase 5 Settings -> Application control card mounts once in preload, keeps
     card.querySelector('[data-ag-cn-open="repoRoot"]').click();
     await settle();
     assert.ok(ipcCalls.some((c) => c.ch === 'ag-cn:open-path' && c.payload.target === 'repoRoot'));
+
+    // 点击更改汉化包目录按钮 -> 调用 ag-cn:pick-repo-root 并更新界面路径
+    card.querySelector('[data-ag-cn-change="repoRoot"]').click();
+    await settle();
+    assert.ok(ipcCalls.some((c) => c.ch === 'ag-cn:pick-repo-root'));
+    assert.match(card.textContent, /D:\\custom\\antigravity2-cn/);
+
+    // 切换更新通道为 GitHub 加速镜像 -> 默认预填 https://ghfast.top/ 并允许自定义保存
+    const chSelect = card.querySelector('[data-ag-cn-control="update-channel"]');
+    assert.ok(chSelect);
+    chSelect.value = 'mirror';
+    chSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+    await settle();
+    assert.ok(ipcCalls.some((c) => c.ch === 'ag-cn:set-prefs' && c.payload.updateChannel === 'mirror' && c.payload.updateMirrorUrl === 'https://ghfast.top/'));
+    const mirrorInput = card.querySelector('[data-ag-cn-control="mirror-url"]');
+    assert.ok(mirrorInput);
+    assert.equal(mirrorInput.value, 'https://ghfast.top/');
+    assert.match(card.textContent, /mirror \(https:\/\/ghfast\.top\/\)/);
 
     // 点击 復原上一版 -> 调用 ag-cn:rollback
     findBtn('復原上一版').click();

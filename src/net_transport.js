@@ -140,7 +140,48 @@ function getEnvCaseInsensitive(envObj, targetKey) {
     return '';
 }
 
-function resolveTransportChain({ repoRoot, installDir, env } = {}) {
+function normalizeMirrorBase(rawValue) {
+    if (typeof rawValue !== 'string') return null;
+    const trimmed = rawValue.trim();
+    if (!trimmed) return null;
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+        const probe = new URL(candidate.replace('{url}', 'https://example.com/'));
+        if (probe.protocol !== 'http:' && probe.protocol !== 'https:') return null;
+        if (!probe.hostname) return null;
+        return candidate;
+    } catch {
+        return null;
+    }
+}
+
+function resolveTransportChain({
+    repoRoot,
+    installDir,
+    env,
+    updateChannel = 'auto',
+    updateMirrorUrl = '',
+    updateProxyUrl = ''
+} = {}) {
+    const mode = typeof updateChannel === 'string' ? updateChannel.trim().toLowerCase() : 'auto';
+    if (mode === 'direct') {
+        return [{ kind: 'direct', label: 'direct (forced)' }];
+    }
+    if (mode === 'mirror') {
+        const mirrorBase = normalizeMirrorBase(updateMirrorUrl);
+        if (!mirrorBase) return [];
+        return [{
+            kind: 'mirror',
+            mirrorBase,
+            label: `mirror (${mirrorBase})`
+        }];
+    }
+    if (mode === 'proxy') {
+        const customProxy = parseProxyUrl(updateProxyUrl, 'custom_proxy');
+        if (!customProxy) return [];
+        return [customProxy];
+    }
+
     const chain = [];
     const seenProxies = new Set();
     const addProxy = (entry) => {
@@ -865,7 +906,10 @@ async function fetchBufferWithCascade(targetUrl, options = {}) {
         : resolveTransportChain({
             repoRoot: options.repoRoot,
             installDir: options.installDir,
-            env: options.env
+            env: options.env,
+            updateChannel: options.updateChannel,
+            updateMirrorUrl: options.updateMirrorUrl,
+            updateProxyUrl: options.updateProxyUrl
         });
     const chain = options.allowMirrors === false
         ? rawChain.filter((item) => item && item.kind !== 'mirror')
@@ -929,6 +973,8 @@ module.exports = {
     DEFAULT_TIMEOUT_MS,
     DEFAULT_LOCAL_PROXY_TIMEOUT_MS,
     DEFAULT_MAX_REDIRECTS,
+    normalizeMirrorBase,
+    parseProxyUrl,
     resolveTransportChain,
     rewriteMirrorUrl,
     fetchBufferWithCascade

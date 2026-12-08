@@ -17,11 +17,12 @@ const {
     patchUtilsJs
 } = require('../src/main_patches');
 
-function createMockElectron() {
+function createMockElectron({ dialogResult = null } = {}) {
     const handlers = new Map();
     const sentMessages = [];
     const openedPaths = [];
     let quitCalled = false;
+    let nextDialogResult = dialogResult;
 
     const ipcMain = {
         handle(channel, fn) {
@@ -46,11 +47,21 @@ function createMockElectron() {
                 return '';
             }
         },
+        dialog: {
+            showOpenDialog: async () => nextDialogResult || { canceled: true, filePaths: [] }
+        },
         app: {
             quit: () => { quitCalled = true; }
         }
     };
-    return { electron, handlers, sentMessages, openedPaths, getQuitCalled: () => quitCalled };
+    return {
+        electron,
+        handlers,
+        sentMessages,
+        openedPaths,
+        setDialogResult: (r) => { nextDialogResult = r; },
+        getQuitCalled: () => quitCalled
+    };
 }
 
 function bootMainStateInSandbox({ prefsPath, installDir, repoRoot, mockElectron, defaultUseTw = false }) {
@@ -172,12 +183,40 @@ test('main state center registers all 8 IPC channels, switches __agCnPick live a
     const mockNewerRepo = path.join(tmpRoot, 'newer-repo');
     fs.mkdirSync(mockNewerRepo, { recursive: true });
     fs.writeFileSync(path.join(mockNewerRepo, 'package.json'), JSON.stringify({ version: '2.38.0_001' }));
+    fs.writeFileSync(path.join(mockNewerRepo, 'localization_engine.js'), '// mock engine\n');
     const mock2 = createMockElectron();
     bootMainStateInSandbox({ prefsPath: path.join(tmpRoot, 'prefs2', 'localization-prefs.json'), installDir, repoRoot: mockNewerRepo, mockElectron: mock2.electron });
     const stNewer = await mock2.handlers.get('ag-cn:get-state')();
     assert.equal(stNewer.runningVersion, '2.38.0');
     assert.equal(stNewer.repoVersion, '2.38.0_001');
     assert.equal(stNewer.stagedVersion, '2.38.0_001');
+
+    // 验证 set-prefs 切换更新通道至 GitHub 加速镜像（ghfast.top）并校验非法地址
+    const mirrorOk = await mock2.handlers.get('ag-cn:set-prefs')(null, { updateChannel: 'mirror', updateMirrorUrl: 'ghfast.top/' });
+    assert.equal(mirrorOk.ok, true);
+    assert.equal(mirrorOk.state.updateChannel, 'mirror');
+    assert.equal(mirrorOk.state.updateMirrorUrl, 'https://ghfast.top/');
+    assert.match(mirrorOk.state.transportSummary, /mirror \(https:\/\/ghfast\.top\/\)/);
+
+    const mirrorBad = await mock2.handlers.get('ag-cn:set-prefs')(null, { updateMirrorUrl: 'ftp://invalid.host' });
+    assert.equal(mirrorBad.ok, false);
+
+    // 验证 ag-cn:pick-repo-root 校验目录有效性并持久化
+    const badDir = path.join(tmpRoot, 'empty-dir');
+    fs.mkdirSync(badDir, { recursive: true });
+    mock2.setDialogResult({ canceled: false, filePaths: [badDir] });
+    const pickBad = await mock2.handlers.get('ag-cn:pick-repo-root')();
+    assert.equal(pickBad.ok, false);
+
+    const altRepo = path.join(tmpRoot, 'alt-repo');
+    fs.mkdirSync(altRepo, { recursive: true });
+    fs.writeFileSync(path.join(altRepo, 'package.json'), JSON.stringify({ version: '2.38.0_002' }));
+    fs.writeFileSync(path.join(altRepo, 'localization_engine.js'), '// mock alt\n');
+    mock2.setDialogResult({ canceled: false, filePaths: [altRepo] });
+    const pickOk = await mock2.handlers.get('ag-cn:pick-repo-root')();
+    assert.equal(pickOk.ok, true);
+    assert.equal(pickOk.state.repoRoot, altRepo);
+    assert.equal(pickOk.state.stagedVersion, '2.38.0_002');
 });
 
 test('probation circuit breaker enters safeMode after 2 consecutive unhealthy boots without touching app.asar.bak', (t) => {

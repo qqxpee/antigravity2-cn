@@ -589,4 +589,40 @@ test('cascades to mirror when direct fails and enforces maxRedirects limit', asy
     assert.equal(nfRes.ok, false);
     assert.equal(nfRes.statusCode, 404);
     assert.equal(nfRes.attempts.length, 1);
+
+    // 4. updateChannel === 'mirror' 严格仅走指定镜像（即使配置了本地代理也绝不回退走代理）
+    const mirrorOnly = resolveTransportChain({
+        env: { HTTPS_PROXY: 'socks5://127.0.0.1:18080' },
+        updateChannel: 'mirror',
+        updateMirrorUrl: 'ghfast.top'
+    });
+    assert.equal(mirrorOnly.length, 1);
+    assert.equal(mirrorOnly[0].kind, 'mirror');
+    assert.equal(mirrorOnly[0].mirrorBase, 'https://ghfast.top');
+
+    // 无效镜像地址不偷偷降级直连/代理
+    const badMirror = resolveTransportChain({
+        env: { HTTPS_PROXY: 'socks5://127.0.0.1:18080' },
+        updateChannel: 'mirror',
+        updateMirrorUrl: 'javascript:alert(1)'
+    });
+    assert.equal(badMirror.length, 0);
+
+    // updateChannel === 'proxy' 严格走自定义代理
+    const customProxy = resolveTransportChain({
+        env: { HTTPS_PROXY: 'http://127.0.0.1:7890' },
+        updateChannel: 'proxy',
+        updateProxyUrl: 'socks5://127.0.0.1:10808'
+    });
+    assert.equal(customProxy.length, 1);
+    assert.equal(customProxy[0].kind, 'proxy');
+    assert.equal(customProxy[0].port, 10808);
+
+    // updateChannel === 'direct' 强制仅直连
+    const directOnly = resolveTransportChain({
+        env: { HTTPS_PROXY: 'socks5://127.0.0.1:18080' },
+        updateChannel: 'direct'
+    });
+    assert.equal(directOnly.length, 1);
+    assert.equal(directOnly[0].kind, 'direct');
 });

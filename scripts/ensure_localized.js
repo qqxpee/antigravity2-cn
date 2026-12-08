@@ -401,6 +401,11 @@ function normalizePrefEntry(entry) {
         useTw: locale === 'zh-TW',
         brandTitle: String(entry.brandTitle || 'english'),
         updatePolicy: normalizeUpdatePolicy(entry.updatePolicy),
+        updateChannel: (entry.updateChannel === 'auto' || entry.updateChannel === 'mirror' || entry.updateChannel === 'proxy' || entry.updateChannel === 'direct')
+            ? entry.updateChannel
+            : 'auto',
+        updateMirrorUrl: typeof entry.updateMirrorUrl === 'string' ? entry.updateMirrorUrl : '',
+        updateProxyUrl: typeof entry.updateProxyUrl === 'string' ? entry.updateProxyUrl : '',
         packVersion: typeof entry.packVersion === 'string' ? entry.packVersion : null,
         stagedVersion: typeof entry.stagedVersion === 'string' ? entry.stagedVersion : null,
         safeMode: Boolean(entry.safeMode),
@@ -449,6 +454,16 @@ function saveLocalizationPref(installDir, pref) {
         const updatePolicy = (pref && typeof pref.updatePolicy === 'string')
             ? normalizeUpdatePolicy(pref.updatePolicy)
             : (prevEntry ? prevEntry.updatePolicy : 'manual');
+        const rawChannel = (pref && typeof pref.updateChannel === 'string') ? pref.updateChannel : (prevEntry ? prevEntry.updateChannel : 'auto');
+        const updateChannel = (rawChannel === 'auto' || rawChannel === 'mirror' || rawChannel === 'proxy' || rawChannel === 'direct')
+            ? rawChannel
+            : 'auto';
+        const updateMirrorUrl = (pref && typeof pref.updateMirrorUrl === 'string')
+            ? pref.updateMirrorUrl
+            : (prevEntry && typeof prevEntry.updateMirrorUrl === 'string' ? prevEntry.updateMirrorUrl : '');
+        const updateProxyUrl = (pref && typeof pref.updateProxyUrl === 'string')
+            ? pref.updateProxyUrl
+            : (prevEntry && typeof prevEntry.updateProxyUrl === 'string' ? prevEntry.updateProxyUrl : '');
         const packVersion = (pref && pref.packVersion !== undefined)
             ? pref.packVersion
             : (readLocalPackVersion(ROOT) || (prevEntry ? prevEntry.packVersion : null));
@@ -475,6 +490,9 @@ function saveLocalizationPref(installDir, pref) {
             useTw: locale === 'zh-TW',
             brandTitle: String((pref && pref.brandTitle) || (prevEntry && prevEntry.brandTitle) || 'english'),
             updatePolicy,
+            updateChannel,
+            updateMirrorUrl,
+            updateProxyUrl,
             packVersion,
             stagedVersion,
             safeMode,
@@ -634,7 +652,18 @@ function trySelfUpdate(repoDir = ROOT, installDir = null, logger = createLogger(
     }
     try {
         const args = [scriptPath, '--apply', '--json', '--timeout', '4500', '--repo-root', repoDir];
-        if (installDir) args.push('--install-dir', installDir);
+        if (installDir) {
+            args.push('--install-dir', installDir);
+            const savedPref = loadLocalizationPref(installDir);
+            if (savedPref && savedPref.updateChannel && savedPref.updateChannel !== 'auto') {
+                args.push('--channel', savedPref.updateChannel);
+                if (savedPref.updateChannel === 'mirror' && savedPref.updateMirrorUrl) {
+                    args.push('--mirror-url', savedPref.updateMirrorUrl);
+                } else if (savedPref.updateChannel === 'proxy' && savedPref.updateProxyUrl) {
+                    args.push('--proxy-url', savedPref.updateProxyUrl);
+                }
+            }
+        }
         const res = spawnSyncFn(process.execPath, args, {
             cwd: repoDir,
             encoding: 'utf8',

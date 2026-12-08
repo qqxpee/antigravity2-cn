@@ -177,6 +177,9 @@ async function checkUpdate({
     env = undefined,
     manifestUrl = DEFAULT_MANIFEST_URL,
     transports = undefined,
+    updateChannel = undefined,
+    updateMirrorUrl = undefined,
+    updateProxyUrl = undefined,
     timeoutMs = undefined,
     tlsOptions = undefined
 } = {}) {
@@ -186,6 +189,9 @@ async function checkUpdate({
         installDir,
         env,
         transports,
+        updateChannel,
+        updateMirrorUrl,
+        updateProxyUrl,
         timeoutMs,
         tlsOptions
     });
@@ -292,6 +298,9 @@ async function stageAndApplyUpdate({
     manifestUrl = DEFAULT_MANIFEST_URL,
     bundleUrl = null,
     transports = undefined,
+    updateChannel = undefined,
+    updateMirrorUrl = undefined,
+    updateProxyUrl = undefined,
     timeoutMs = undefined,
     tlsOptions = undefined,
     force = false,
@@ -314,6 +323,9 @@ async function stageAndApplyUpdate({
         env,
         manifestUrl,
         transports,
+        updateChannel,
+        updateMirrorUrl,
+        updateProxyUrl,
         timeoutMs,
         tlsOptions
     });
@@ -346,6 +358,9 @@ async function stageAndApplyUpdate({
         installDir,
         env,
         transports,
+        updateChannel,
+        updateMirrorUrl,
+        updateProxyUrl,
         timeoutMs,
         tlsOptions
     });
@@ -616,6 +631,9 @@ function parseCliArgs(argv) {
         repoRoot: path.resolve(__dirname, '..'),
         installDir: null,
         manifestUrl: DEFAULT_MANIFEST_URL,
+        updateChannel: undefined,
+        updateMirrorUrl: undefined,
+        updateProxyUrl: undefined,
         timeoutMs: undefined
     };
     for (let i = 0; i < argv.length; i += 1) {
@@ -631,6 +649,12 @@ function parseCliArgs(argv) {
         else if (arg.startsWith('--install-dir=')) out.installDir = path.resolve(arg.slice('--install-dir='.length));
         else if (arg === '--manifest-url' && argv[i + 1]) out.manifestUrl = argv[++i];
         else if (arg.startsWith('--manifest-url=')) out.manifestUrl = arg.slice('--manifest-url='.length);
+        else if (arg === '--channel' && argv[i + 1]) out.updateChannel = argv[++i];
+        else if (arg.startsWith('--channel=')) out.updateChannel = arg.slice('--channel='.length);
+        else if (arg === '--mirror-url' && argv[i + 1]) out.updateMirrorUrl = argv[++i];
+        else if (arg.startsWith('--mirror-url=')) out.updateMirrorUrl = arg.slice('--mirror-url='.length);
+        else if (arg === '--proxy-url' && argv[i + 1]) out.updateProxyUrl = argv[++i];
+        else if (arg.startsWith('--proxy-url=')) out.updateProxyUrl = arg.slice('--proxy-url='.length);
         else if (arg === '--timeout' && argv[i + 1]) out.timeoutMs = Number(argv[++i]);
         else if (arg.startsWith('--timeout=')) out.timeoutMs = Number(arg.slice('--timeout='.length));
     }
@@ -647,6 +671,9 @@ async function runCli(argv = process.argv.slice(2)) {
             repoRoot: opts.repoRoot,
             installDir: opts.installDir,
             manifestUrl: opts.manifestUrl,
+            updateChannel: opts.updateChannel,
+            updateMirrorUrl: opts.updateMirrorUrl,
+            updateProxyUrl: opts.updateProxyUrl,
             timeoutMs: opts.timeoutMs,
             force: opts.force
         });
@@ -655,6 +682,9 @@ async function runCli(argv = process.argv.slice(2)) {
             repoRoot: opts.repoRoot,
             installDir: opts.installDir,
             manifestUrl: opts.manifestUrl,
+            updateChannel: opts.updateChannel,
+            updateMirrorUrl: opts.updateMirrorUrl,
+            updateProxyUrl: opts.updateProxyUrl,
             timeoutMs: opts.timeoutMs
         });
     }

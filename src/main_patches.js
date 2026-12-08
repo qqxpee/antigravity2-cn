@@ -88,6 +88,40 @@ function buildMainStateCenterCode({
     };
     const normBrand = (raw) => (raw === 'english' || raw === 'hidden' || raw === 'translated') ? raw : BAKED_BRAND_TITLE;
     const normPolicy = (raw) => (raw === 'manual' || raw === 'notify' || raw === 'auto') ? raw : 'manual';
+    const normChannel = (raw) => (raw === 'auto' || raw === 'mirror' || raw === 'proxy' || raw === 'direct') ? raw : 'auto';
+    const NodeURL = typeof URL === 'function' ? URL : require('url').URL;
+    const normMirrorInput = (raw) => {
+        if (typeof raw !== 'string') return '';
+        const t = raw.trim();
+        if (!t) return '';
+        const cand = t.includes('://') ? t : ('https://' + t);
+        try {
+            const u = new NodeURL(cand.replace('{url}', 'https://example.com/'));
+            if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return null;
+            return cand;
+        } catch (_e) {
+            return null;
+        }
+    };
+    const normProxyInput = (raw) => {
+        if (typeof raw !== 'string') return '';
+        const t = raw.trim();
+        if (!t) return '';
+        const cand = t.includes('://') ? t : ('http://' + t);
+        try {
+            const u = new NodeURL(cand);
+            const proto = u.protocol.replace(/:$/, '').toLowerCase();
+            if (proto !== 'socks5' && proto !== 'socks5h' && proto !== 'http' && proto !== 'https') return null;
+            if (!u.hostname) return null;
+            if (u.port) {
+                const portNum = Number(u.port);
+                if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
+            }
+            return cand;
+        } catch (_e) {
+            return null;
+        }
+    };
 
     const parseVer = (v) => {
         const s = String(v || '').trim().replace(/^v/i, '');
@@ -147,6 +181,9 @@ function buildMainStateCenterCode({
         locale: saved ? normLocale(saved.locale, saved.useTw) : BAKED_LOCALE,
         brandTitle: saved ? normBrand(saved.brandTitle) : BAKED_BRAND_TITLE,
         updatePolicy: saved ? normPolicy(saved.updatePolicy) : 'manual',
+        updateChannel: saved ? normChannel(saved.updateChannel) : 'auto',
+        updateMirrorUrl: saved && typeof saved.updateMirrorUrl === 'string' ? saved.updateMirrorUrl : '',
+        updateProxyUrl: saved && typeof saved.updateProxyUrl === 'string' ? saved.updateProxyUrl : '',
         packVersion: PACK_VERSION,
         stagedVersion: saved && typeof saved.stagedVersion === 'string' ? saved.stagedVersion : null,
         safeMode: Boolean(saved && saved.safeMode === true),
@@ -169,6 +206,9 @@ function buildMainStateCenterCode({
             useTw: state.locale === 'zh-TW',
             brandTitle: state.brandTitle,
             updatePolicy: state.updatePolicy,
+            updateChannel: state.updateChannel,
+            updateMirrorUrl: state.updateMirrorUrl,
+            updateProxyUrl: state.updateProxyUrl,
             packVersion: state.packVersion,
             stagedVersion: state.stagedVersion,
             safeMode: state.safeMode,
@@ -247,18 +287,43 @@ function buildMainStateCenterCode({
             if (state.repoRoot) {
                 const modPath = path.join(state.repoRoot, 'src', 'net_transport.js');
                 if (fs.existsSync(modPath)) {
+                    if (forceRefresh) {
+                        try { delete require.cache[require.resolve(modPath)]; } catch (_e) {}
+                    }
                     const netMod = require(modPath);
                     if (netMod && typeof netMod.resolveTransportChain === 'function') {
-                        const chain = netMod.resolveTransportChain({ repoRoot: state.repoRoot, installDir });
+                        const chain = netMod.resolveTransportChain({
+                            repoRoot: state.repoRoot,
+                            installDir,
+                            updateChannel: state.updateChannel,
+                            updateMirrorUrl: state.updateMirrorUrl,
+                            updateProxyUrl: state.updateProxyUrl
+                        });
                         if (Array.isArray(chain) && chain.length > 0 && chain[0].label) {
                             cachedTransportSummary = chain[0].label;
+                            return cachedTransportSummary;
+                        }
+                        if (state.updateChannel === 'mirror') {
+                            cachedTransportSummary = 'mirror (未配置有效地址)';
+                            return cachedTransportSummary;
+                        }
+                        if (state.updateChannel === 'proxy') {
+                            cachedTransportSummary = 'proxy (未配置有效地址)';
                             return cachedTransportSummary;
                         }
                     }
                 }
             }
         } catch (_e) {}
-        cachedTransportSummary = 'direct';
+        if (state.updateChannel === 'mirror') {
+            cachedTransportSummary = state.updateMirrorUrl ? ('mirror (' + state.updateMirrorUrl + ')') : 'mirror (未配置有效地址)';
+            return cachedTransportSummary;
+        }
+        if (state.updateChannel === 'proxy') {
+            cachedTransportSummary = state.updateProxyUrl ? ('custom_proxy (' + state.updateProxyUrl + ')') : 'proxy (未配置有效地址)';
+            return cachedTransportSummary;
+        }
+        cachedTransportSummary = state.updateChannel === 'direct' ? 'direct (forced)' : 'direct';
         return cachedTransportSummary;
     };
 
@@ -289,6 +354,9 @@ function buildMainStateCenterCode({
             locale: state.locale,
             brandTitle: state.brandTitle,
             updatePolicy: state.updatePolicy,
+            updateChannel: state.updateChannel,
+            updateMirrorUrl: state.updateMirrorUrl,
+            updateProxyUrl: state.updateProxyUrl,
             safeMode: state.safeMode,
             repoRoot: state.repoRoot,
             installDir,
@@ -341,16 +409,20 @@ function buildMainStateCenterCode({
         if (!patch || typeof patch !== 'object') {
             return { ok: false, error: '无效的偏好参数' };
         }
+        let visualChanged = false;
+        let transportChanged = false;
         if (patch.locale !== undefined) {
             if (patch.locale !== 'zh-CN' && patch.locale !== 'zh-TW' && patch.locale !== 'en') {
                 return { ok: false, error: '不支持的语言选项: ' + String(patch.locale) };
             }
+            if (state.locale !== patch.locale) visualChanged = true;
             state.locale = patch.locale;
         }
         if (patch.brandTitle !== undefined) {
             if (patch.brandTitle !== 'english' && patch.brandTitle !== 'hidden' && patch.brandTitle !== 'translated') {
                 return { ok: false, error: '不支持的品牌名模式: ' + String(patch.brandTitle) };
             }
+            if (state.brandTitle !== patch.brandTitle) visualChanged = true;
             state.brandTitle = patch.brandTitle;
         }
         if (patch.updatePolicy !== undefined) {
@@ -359,16 +431,78 @@ function buildMainStateCenterCode({
             }
             state.updatePolicy = patch.updatePolicy;
         }
+        if (patch.updateChannel !== undefined) {
+            if (patch.updateChannel !== 'auto' && patch.updateChannel !== 'mirror' && patch.updateChannel !== 'proxy' && patch.updateChannel !== 'direct') {
+                return { ok: false, error: '不支持的更新通道: ' + String(patch.updateChannel) };
+            }
+            state.updateChannel = patch.updateChannel;
+            transportChanged = true;
+        }
+        if (patch.updateMirrorUrl !== undefined) {
+            const norm = normMirrorInput(patch.updateMirrorUrl);
+            if (norm === null) {
+                return { ok: false, error: '镜像地址无效，请输入有效的 http:// 或 https:// 地址（如 https://ghfast.top/）' };
+            }
+            state.updateMirrorUrl = norm;
+            transportChanged = true;
+        }
+        if (patch.updateProxyUrl !== undefined) {
+            const norm = normProxyInput(patch.updateProxyUrl);
+            if (norm === null) {
+                return { ok: false, error: '代理地址无效，请输入 socks5:// 或 http:// 地址（如 socks5://127.0.0.1:18080）' };
+            }
+            state.updateProxyUrl = norm;
+            transportChanged = true;
+        }
         if (typeof patch.safeMode === 'boolean') {
+            if (state.safeMode !== patch.safeMode) visualChanged = true;
             state.safeMode = patch.safeMode;
             if (!patch.safeMode) {
                 state.probation.pending = false;
                 state.probation.failures = 0;
             }
         }
+        if (transportChanged) {
+            cachedTransportSummary = null;
+            resolveTransportSummary(true);
+        }
         persistState();
-        broadcastPrefs();
+        if (visualChanged) broadcastPrefs();
         return { ok: true, state: getState() };
+    };
+
+    const pickRepoRoot = async () => {
+        const el = getElectron();
+        if (!el || !el.dialog || typeof el.dialog.showOpenDialog !== 'function') {
+            return { ok: false, error: '系统文件夹选择器不可用' };
+        }
+        const defaultPath = state.repoRoot && fs.existsSync(state.repoRoot) ? state.repoRoot : undefined;
+        const result = await el.dialog.showOpenDialog({
+            title: state.locale === 'en'
+                ? 'Select Antigravity CN Localization Folder'
+                : (state.locale === 'zh-TW' ? '選擇漢化包根目錄 (antigravity2-cn)' : '选择汉化包根目录 (antigravity2-cn)'),
+            defaultPath,
+            properties: ['openDirectory']
+        });
+        if (!result || result.canceled || !Array.isArray(result.filePaths) || !result.filePaths[0]) {
+            return { ok: true, canceled: true };
+        }
+        const chosen = path.resolve(String(result.filePaths[0]));
+        if (!fs.existsSync(path.join(chosen, 'localization_engine.js')) || !fs.existsSync(path.join(chosen, 'package.json'))) {
+            return {
+                ok: false,
+                error: state.locale === 'en'
+                    ? 'Selected folder is missing localization_engine.js or package.json.'
+                    : (state.locale === 'zh-TW'
+                        ? '所選目錄缺少 localization_engine.js 或 package.json，請選擇正確的漢化包根目錄。'
+                        : '所选目录缺少 localization_engine.js 或 package.json，请选择正确的汉化包根目录。')
+            };
+        }
+        state.repoRoot = chosen;
+        cachedTransportSummary = null;
+        resolveTransportSummary(true);
+        persistState();
+        return { ok: true, canceled: false, repoRoot: chosen, state: getState() };
     };
 
     const openPath = async (payload) => {
@@ -399,7 +533,13 @@ function buildMainStateCenterCode({
     const checkUpdate = async () => {
         try {
             const updater = loadSelfUpdater();
-            const res = await updater.checkUpdate({ repoRoot: state.repoRoot, installDir });
+            const res = await updater.checkUpdate({
+                repoRoot: state.repoRoot,
+                installDir,
+                updateChannel: state.updateChannel,
+                updateMirrorUrl: state.updateMirrorUrl,
+                updateProxyUrl: state.updateProxyUrl
+            });
             state.lastCheckedAt = new Date().toISOString();
             if (res && res.ok && res.remoteVersion) {
                 state.lastKnownRemoteVersion = res.remoteVersion;
@@ -414,7 +554,13 @@ function buildMainStateCenterCode({
     const stageUpdate = async () => {
         try {
             const updater = loadSelfUpdater();
-            const res = await updater.stageAndApplyUpdate({ repoRoot: state.repoRoot, installDir });
+            const res = await updater.stageAndApplyUpdate({
+                repoRoot: state.repoRoot,
+                installDir,
+                updateChannel: state.updateChannel,
+                updateMirrorUrl: state.updateMirrorUrl,
+                updateProxyUrl: state.updateProxyUrl
+            });
             const canAuto = resolveCanAutoRestartApply();
             const hint = buildTerminalHint();
             if (res && res.ok) {
@@ -518,6 +664,7 @@ function buildMainStateCenterCode({
         el.ipcMain.handle('ag-cn:get-state', () => getState());
         el.ipcMain.handle('ag-cn:set-prefs', (_ev, patch) => setPrefs(patch));
         el.ipcMain.handle('ag-cn:open-path', (_ev, payload) => openPath(payload));
+        el.ipcMain.handle('ag-cn:pick-repo-root', () => pickRepoRoot());
         el.ipcMain.handle('ag-cn:check-update', () => checkUpdate());
         el.ipcMain.handle('ag-cn:stage-update', () => stageUpdate());
         el.ipcMain.handle('ag-cn:apply-restart', () => applyRestart());
@@ -538,6 +685,7 @@ function buildMainStateCenterCode({
         getState,
         setPrefs,
         openPath,
+        pickRepoRoot,
         checkUpdate,
         stageUpdate,
         applyRestart,

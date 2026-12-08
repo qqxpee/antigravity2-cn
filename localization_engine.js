@@ -1292,6 +1292,16 @@ function saveLocalizationPref(installDir, pref) {
         const updatePolicy = (rawPolicy === 'manual' || rawPolicy === 'notify' || rawPolicy === 'auto')
             ? rawPolicy
             : 'manual';
+        const rawChannel = (pref && pref.updateChannel) || (prevEntry && prevEntry.updateChannel);
+        const updateChannel = (rawChannel === 'auto' || rawChannel === 'mirror' || rawChannel === 'proxy' || rawChannel === 'direct')
+            ? rawChannel
+            : 'auto';
+        const updateMirrorUrl = (pref && typeof pref.updateMirrorUrl === 'string')
+            ? pref.updateMirrorUrl
+            : (prevEntry && typeof prevEntry.updateMirrorUrl === 'string' ? prevEntry.updateMirrorUrl : '');
+        const updateProxyUrl = (pref && typeof pref.updateProxyUrl === 'string')
+            ? pref.updateProxyUrl
+            : (prevEntry && typeof prevEntry.updateProxyUrl === 'string' ? prevEntry.updateProxyUrl : '');
         const prevProb = prevEntry && prevEntry.probation && typeof prevEntry.probation === 'object'
             ? prevEntry.probation
             : null;
@@ -1309,6 +1319,9 @@ function saveLocalizationPref(installDir, pref) {
             useTw: locale === 'zh-TW',
             brandTitle: String((pref && pref.brandTitle) || (prevEntry && prevEntry.brandTitle) || 'english'),
             updatePolicy,
+            updateChannel,
+            updateMirrorUrl,
+            updateProxyUrl,
             packVersion: (pref && pref.packVersion !== undefined) ? pref.packVersion : readPackVersion(),
             stagedVersion: (pref && pref.stagedVersion !== undefined) ? pref.stagedVersion : null,
             safeMode: typeof (pref && pref.safeMode) === 'boolean' ? pref.safeMode : false,
