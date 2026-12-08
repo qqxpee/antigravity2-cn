@@ -13,7 +13,8 @@ const {
     patchLoadingOverlayJs,
     patchUpdaterJs,
     patchMainProcessModule,
-    MAIN_PROCESS_PATCH_TARGETS
+    MAIN_PROCESS_PATCH_TARGETS,
+    extractSafeLaunchArgsFromArgv
 } = require('./src/main_patches');
 
 // 比较形如 v8.17.0 / v24.22.2 的 Node 版本目录名，按数值升序排列（字典序会把 v8 误排在 v24 之后）
@@ -252,6 +253,7 @@ if (USE_TW) {
         "详情: ": "詳情: ",
         "[跳过] 检测到 --no-kill 参数，跳过关闭 Antigravity 运行进程。": "[跳過] 偵測到 --no-kill 參數，跳過關閉 Antigravity 執行進程。",
         "[启动] 检测到安装前反重力客户端处于开启状态，正在重新启动客户端...": "[啟動] 偵測到安裝前反重力用戶端處於開啟狀態，正在重新啟動用戶端...",
+        "[启动] 已保留原启动参数: ": "[啟動] 已保留原啟動參數: ",
         "[启动] 客户端启动成功！": "[啟動] 用戶端啟動成功！",
         "[警告] 客户端启动失败: ": "[警告] 用戶端啟動失敗: ",
         "[代理] 检测到 proxy_config 配置目录，正在注入代理模块...": "[代理] 偵測到 proxy_config 設定目錄，正在注入代理模組...",
@@ -1213,9 +1215,14 @@ function saveLocalizationPref(installDir, pref) {
             }
         }
         const key = path.resolve(installDir).toLowerCase();
+        const prevEntry = data[key] && typeof data[key] === 'object' ? data[key] : null;
+        const autoSync = typeof (pref && pref.autoSync) === 'boolean'
+            ? pref.autoSync
+            : Boolean(prevEntry && prevEntry.autoSync === true);
         data[key] = {
             useTw: Boolean(pref.useTw),
             brandTitle: String(pref.brandTitle || 'english'),
+            autoSync,
             repoRoot: __dirname,
             nodePath: process.execPath,
             updatedAt: new Date().toISOString()
@@ -1235,6 +1242,75 @@ function saveLocalizationPref(installDir, pref) {
         }
     } catch (e) {
         console.warn(`[警告] 保存汉化偏好配置失败: ${e.message}`);
+    }
+}
+
+function splitCommandLineTokens(cmdLine) {
+    if (typeof cmdLine !== 'string' || !cmdLine.trim()) return [];
+    const tokens = [];
+    let current = '';
+    let quote = null;
+    for (let i = 0; i < cmdLine.length; i++) {
+        const ch = cmdLine[i];
+        if (quote) {
+            if (ch === quote) {
+                quote = null;
+            } else {
+                current += ch;
+            }
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+        } else if (/\s/.test(ch)) {
+            if (current.length > 0) {
+                tokens.push(current);
+                current = '';
+            }
+        } else {
+            current += ch;
+        }
+    }
+    if (current.length > 0) tokens.push(current);
+    return tokens;
+}
+
+function extractSafeLaunchArgsFromCommandLine(cmdLine) {
+    const tokens = splitCommandLineTokens(cmdLine);
+    return tokens.length > 1 ? extractSafeLaunchArgsFromArgv(tokens.slice(1)) : [];
+}
+
+function detectRunningWindowsLaunchArgs(installDir, execFileSyncFn = child_process.execFileSync, platform = process.platform) {
+    if (platform !== 'win32' || !installDir) return [];
+    try {
+        const out = execFileSyncFn(
+            'powershell',
+            [
+                '-NoProfile',
+                '-Command',
+                "Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe'\" | Select-Object ExecutablePath,CommandLine | ConvertTo-Json -Compress"
+            ],
+            { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, windowsHide: true }
+        );
+        const trimmed = String(out || '').trim();
+        if (!trimmed) return [];
+        const parsed = JSON.parse(trimmed);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        const targetDir = path.resolve(installDir).toLowerCase();
+        const collected = [];
+        const seen = new Set();
+        for (const proc of list) {
+            if (!proc || !proc.ExecutablePath || !proc.CommandLine) continue;
+            if (path.dirname(path.resolve(String(proc.ExecutablePath))).toLowerCase() !== targetDir) continue;
+            if (/--type=/.test(String(proc.CommandLine))) continue;
+            for (const arg of extractSafeLaunchArgsFromCommandLine(String(proc.CommandLine))) {
+                if (!seen.has(arg)) {
+                    seen.add(arg);
+                    collected.push(arg);
+                }
+            }
+        }
+        return collected;
+    } catch (_e) {
+        return [];
     }
 }
 
@@ -1337,6 +1413,7 @@ async function main() {
     let manualDir = "";
     let noKill = false;
     let interactive = false;
+    let explicitAutoSync = null;
 
     const args = process.argv.slice(2);
     for (let i = 0; i < args.length; i++) {
@@ -1344,6 +1421,10 @@ async function main() {
             huifu = true;
         } else if (args[i] === '--interactive') {
             interactive = true;
+        } else if (args[i] === '--auto-sync') {
+            explicitAutoSync = true;
+        } else if (args[i] === '--no-auto-sync') {
+            explicitAutoSync = false;
         } else if (args[i] === '--install-dir') {
             if (i + 1 >= args.length || !args[i + 1] || args[i + 1].startsWith('--')) {
                 console.error('[错误] --install-dir 缺少有效的路径参数！');
@@ -1384,8 +1465,11 @@ async function main() {
     // 1. 探测路径
     const installDir = detectInstallationDir(manualDir);
 
-    // 2. 检测客户端是否正在运行，并根据参数决定是否关闭以解除文件锁定
+    // 2. 检测客户端是否正在运行，并在关闭前记录需要透传的安全启动参数
     wasAppRunning = checkIfAppIsRunning(installDir);
+    const relaunchArgs = (process.platform === 'win32' && wasAppRunning && !noKill)
+        ? detectRunningWindowsLaunchArgs(installDir)
+        : [];
     if (noKill) {
         console.log("[跳过] 检测到 --no-kill 参数，跳过关闭 Antigravity 运行进程。");
     } else if (wasAppRunning) {
@@ -1431,7 +1515,9 @@ async function main() {
         console.log("====== 正在安装 Antigravity 中文汉化 ======");
         success = install20(resourcesDir, noKill);
         if (success) {
-            saveLocalizationPref(installDir, { useTw: USE_TW, brandTitle: BRAND_TITLE_MODE });
+            const prefPayload = { useTw: USE_TW, brandTitle: BRAND_TITLE_MODE };
+            if (explicitAutoSync !== null) prefPayload.autoSync = explicitAutoSync;
+            saveLocalizationPref(installDir, prefPayload);
             injectProxyIfNeeded(installDir);
         }
     }
@@ -1443,12 +1529,15 @@ async function main() {
         try {
             if (process.platform === 'win32') {
                 const exePath = path.join(installDir, 'Antigravity.exe');
-                const child = child_process.spawn(exePath, [], {
+                const child = child_process.spawn(exePath, relaunchArgs, {
                     detached: true,
                     stdio: 'ignore',
                     cwd: installDir
                 });
                 child.unref();
+                if (relaunchArgs.length > 0) {
+                    console.log(`[启动] 已保留原启动参数: ${relaunchArgs.join(' ')}`);
+                }
                 console.log("[启动] 客户端启动成功！");
             } else if (process.platform === 'darwin') {
                 const openRes = (process.env.SUDO_USER && process.env.SUDO_USER !== 'root')
@@ -1522,7 +1611,10 @@ if (typeof module !== 'undefined' && module.exports) {
         extractLinuxDirsFromWrapper,
         extractLinuxDirsFromDesktopFile,
         detectInstallationDir,
-        cleanElectronCache
+        cleanElectronCache,
+        saveLocalizationPref,
+        extractSafeLaunchArgsFromCommandLine,
+        detectRunningWindowsLaunchArgs
     };
 }
 
