@@ -4495,6 +4495,8 @@
             rollingBack: '正在回滚至上一版本…',
             applying: '正在退出并应用新版汉化…',
             upToDate: '当前已是最新版本',
+            localReadyPrefix: '本地汉化包已是最新 (v',
+            localReadySuffix: ')，点击「重启并应用」生效',
             newFound: '发现新版本 v',
             stagedOk: '新版已下载就绪，重启后生效',
             rollbackOk: '已回滚至上一版本 v',
@@ -4532,6 +4534,8 @@
             rollingBack: '正在復原至上一版本…',
             applying: '正在結束並套用新版漢化…',
             upToDate: '目前已是最新版本',
+            localReadyPrefix: '本機漢化包已是最新 (v',
+            localReadySuffix: ')，按一下「重新啟動並套用」生效',
             newFound: '發現新版本 v',
             stagedOk: '新版已下載就緒，重新啟動後生效',
             rollbackOk: '已復原至上一版本 v',
@@ -4569,6 +4573,8 @@
             rollingBack: 'Rolling back to previous version…',
             applying: 'Restarting to apply update…',
             upToDate: 'Already up to date',
+            localReadyPrefix: 'Local pack is already up to date (v',
+            localReadySuffix: '). Click Restart & Apply.',
             newFound: 'New version available: v',
             stagedOk: 'Update staged. Restart to apply.',
             rollbackOk: 'Rolled back to v',
@@ -4821,9 +4827,15 @@
                 if (fresh && typeof fresh === 'object') cardState = fresh;
                 if (res && res.ok) {
                     cardStatusIsError = false;
-                    cardStatusText = res.hasUpdate
-                        ? (copy.newFound + res.remoteVersion + (res.notes ? (' — ' + res.notes) : ''))
-                        : (copy.upToDate + ' (v' + (res.localVersion || st.runningVersion) + ')');
+                    const latestSt = (fresh && typeof fresh === 'object') ? fresh : st;
+                    const pendingApply = Boolean(latestSt.stagedVersion && latestSt.stagedVersion !== latestSt.runningVersion);
+                    if (res.hasUpdate) {
+                        cardStatusText = copy.newFound + res.remoteVersion + (res.notes ? (' — ' + res.notes) : '');
+                    } else if (pendingApply) {
+                        cardStatusText = copy.localReadyPrefix + latestSt.stagedVersion + copy.localReadySuffix;
+                    } else {
+                        cardStatusText = copy.upToDate + ' (v' + (res.localVersion || latestSt.runningVersion) + ')';
+                    }
                 } else {
                     cardStatusIsError = true;
                     cardStatusText = (res && res.error) || '检查失败';

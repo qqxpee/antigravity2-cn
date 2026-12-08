@@ -167,6 +167,17 @@ test('main state center registers all 8 IPC channels, switches __agCnPick live a
     assert.equal(okRepo.ok, true);
     assert.equal(okInstall.ok, true);
     assert.deepEqual(mock.openedPaths, [repoRoot, installDir]);
+
+    // 验证主进程 get-state 能识别官方版本号_NNN 修订号（2.38.0_001 > 2.38.0）为待重启生效版本
+    const mockNewerRepo = path.join(tmpRoot, 'newer-repo');
+    fs.mkdirSync(mockNewerRepo, { recursive: true });
+    fs.writeFileSync(path.join(mockNewerRepo, 'package.json'), JSON.stringify({ version: '2.38.0_001' }));
+    const mock2 = createMockElectron();
+    bootMainStateInSandbox({ prefsPath: path.join(tmpRoot, 'prefs2', 'localization-prefs.json'), installDir, repoRoot: mockNewerRepo, mockElectron: mock2.electron });
+    const stNewer = await mock2.handlers.get('ag-cn:get-state')();
+    assert.equal(stNewer.runningVersion, '2.38.0');
+    assert.equal(stNewer.repoVersion, '2.38.0_001');
+    assert.equal(stNewer.stagedVersion, '2.38.0_001');
 });
 
 test('probation circuit breaker enters safeMode after 2 consecutive unhealthy boots without touching app.asar.bak', (t) => {

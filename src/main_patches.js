@@ -90,15 +90,25 @@ function buildMainStateCenterCode({
     const normPolicy = (raw) => (raw === 'manual' || raw === 'notify' || raw === 'auto') ? raw : 'manual';
 
     const parseVer = (v) => {
-        const s = String(v || '').trim().replace(/^v/i, '').split('-')[0];
-        if (!s) return [0, 0, 0];
-        const p = s.split('.').map(x => { const n = parseInt(x, 10); return Number.isFinite(n) && n >= 0 ? n : 0; });
+        const s = String(v || '').trim().replace(/^v/i, '');
+        if (!s) return [0, 0, 0, 0];
+        const m = s.match(/^([^_-]+)(?:[_-](.+))?$/);
+        const base = m ? m[1] : s;
+        const suffix = m && m[2] ? m[2] : '';
+        const p = base.split('.').map(x => { const n = parseInt(x, 10); return Number.isFinite(n) && n >= 0 ? n : 0; });
         while (p.length < 3) p.push(0);
-        return p.slice(0, 3);
+        let rev = 0;
+        if (p.length >= 4) {
+            rev = p[3];
+        } else if (suffix) {
+            const rm = suffix.match(/([0-9]+)/);
+            if (rm) { const n = parseInt(rm[1], 10); if (Number.isFinite(n) && n >= 0) rev = n; }
+        }
+        return [p[0], p[1], p[2], rev];
     };
     const cmpVer = (a, b) => {
         const pa = parseVer(a), pb = parseVer(b);
-        for (let i = 0; i < 3; i++) { if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1; }
+        for (let i = 0; i < 4; i++) { if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1; }
         return 0;
     };
 
