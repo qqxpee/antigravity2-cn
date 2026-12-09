@@ -4,6 +4,8 @@ _temp_asar/
 node_modules/
 .DS_Store
 AGENTS.md
+.clinerules
+.cursorrules
 
 # Tool-specific exclusions
 .reasonix/
