@@ -150,6 +150,7 @@ test('v2.39.0 Settings Search, sidebar team agents, Git push counts, split-JSX c
         '  <span id="proj-opt">Project: Demo</span>',
         '  <span id="fork-cur">Fork in Current Folder</span>',
         '  <span id="fork-wt">Fork in New Git Worktree</span>',
+        '  <span id="offline-auto">Connect an account so the agent can run automations while you\'re offline.</span>',
         '</div>',
         '<div id="v239-splits">',
         '  <div id="credits-split">AI Credits are used when you\'ve exceeded your model quota.<!-- --> Keep track of your current AI Credits in the<!-- --> <button id="models-tab-btn" type="button">Models Tab</button>.</div>',
@@ -230,6 +231,7 @@ test('v2.39.0 Settings Search, sidebar team agents, Git push counts, split-JSX c
             assert.equal(doc.getElementById('proj-opt').textContent, '项目：Demo');
             assert.equal(doc.getElementById('fork-cur').textContent, '在当前文件夹中分叉');
             assert.equal(doc.getElementById('fork-wt').textContent, '在新的 Git 工作树中分叉');
+            assert.equal(doc.getElementById('offline-auto').textContent, '连接账户，以便智能体在您离线时运行自动化。');
             assert.equal(doc.getElementById('credits-split').textContent, '超出模型配额时将使用 AI 额度。您可以在此查看当前的 AI 额度：模型选项卡。');
             assert.equal(doc.getElementById('auth-legend').textContent, '身份验证');
             assert.equal(doc.getElementById('relaunch-btn').textContent, '重新启动');
@@ -258,6 +260,7 @@ test('v2.39.0 Settings Search, sidebar team agents, Git push counts, split-JSX c
             assert.equal(doc.getElementById('proj-opt').textContent, '專案：Demo');
             assert.equal(doc.getElementById('fork-cur').textContent, '在目前資料夾中建立分支');
             assert.equal(doc.getElementById('fork-wt').textContent, '在新的 Git Worktree 中建立分支');
+            assert.equal(doc.getElementById('offline-auto').textContent, '連結帳戶，以便代理在您離線時執行自動化。');
             assert.equal(doc.getElementById('credits-split').textContent, '超出模型配額時將使用 AI 點數。您可以在此檢視目前的 AI 點數：模型分頁。');
             assert.equal(doc.getElementById('auth-legend').textContent, '身分驗證');
             assert.equal(doc.getElementById('relaunch-btn').textContent, '重新啟動');

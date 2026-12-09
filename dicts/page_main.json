@@ -4251,5 +4251,6 @@
   "Worktree Name": "工作树名称",
   "You don't have access to this link, so its title couldn't be added.": "您无权访问此链接，因此无法添加其标题。",
   "Your connection expired. Enter your server URL to reconnect.": "您的连接已过期。请输入服务器 URL 以重新连接。",
-  "Microphone access for this SSH host was denied. Quit and reopen the app to be asked again.": "此 SSH 主机的麦克风访问权限已被拒绝。请退出并重新打开应用以再次询问。"
+  "Microphone access for this SSH host was denied. Quit and reopen the app to be asked again.": "此 SSH 主机的麦克风访问权限已被拒绝。请退出并重新打开应用以再次询问。",
+  "Connect an account so the agent can run automations while you're offline.": "连接账户，以便智能体在您离线时运行自动化。"
 }
