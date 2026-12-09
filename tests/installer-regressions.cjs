@@ -746,32 +746,33 @@ test('interactive brand prompt resolves choices in SC/TC and skips prompting whe
         [path.join(repoRoot, 'localization_engine.js'), '--interactive', `--install-dir=${fakeInstall}`, '--no-kill'],
         {
             cwd: repoRoot,
-            input: '1\n2\n',
+            input: '1\n',
             encoding: 'utf8',
             env: { ...process.env, APPDATA: fakeAppData, XDG_CONFIG_HOME: fakeAppData }
         }
     );
     assert.equal(resInteractive.status, 0, resInteractive.stderr || resInteractive.stdout);
     assert.ok(resInteractive.stdout.includes('请选择操作'));
-    assert.ok(resInteractive.stdout.includes('请选择左上角品牌显示方式'));
+    assert.equal(resInteractive.stdout.includes('请选择左上角品牌显示方式'), false);
     assert.ok(resInteractive.stdout.includes('注入完成！'));
     const prefPath = path.join(fakeAppData, 'Antigravity', 'localization-prefs.json');
     const installKey = path.resolve(fakeInstall).toLowerCase();
-    assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].brandTitle, 'hidden');
+    assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].brandTitle, 'english');
     assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].locale, 'zh-CN');
 
-    // 选择 2 安装繁体中文
+    // 选择 2 安装繁体中文（仅需一次输入，不再询问品牌显示）
     const resInteractiveTw = childProcess.spawnSync(
         process.execPath,
         [path.join(repoRoot, 'localization_engine.js'), '--interactive', `--install-dir=${fakeInstall}`, '--no-kill'],
         {
             cwd: repoRoot,
-            input: '2\n1\n',
+            input: '2\n',
             encoding: 'utf8',
             env: { ...process.env, APPDATA: fakeAppData, XDG_CONFIG_HOME: fakeAppData }
         }
     );
     assert.equal(resInteractiveTw.status, 0, resInteractiveTw.stderr || resInteractiveTw.stdout);
+    assert.equal(resInteractiveTw.stdout.includes('請選擇左上角品牌顯示方式'), false);
     assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].locale, 'zh-TW');
     assert.equal(JSON.parse(fs.readFileSync(prefPath, 'utf8'))[installKey].useTw, true);
 

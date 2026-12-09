@@ -1620,21 +1620,15 @@ async function main() {
     }
 
     const hasExplicitLocaleOrAction = huifu || args.includes('--tw') || args.includes('--sc');
-    const hasExplicitBrandTitle = args.some(a => a === '--brand-title' || a.startsWith('--brand-title='));
-    if (interactive && (!hasExplicitLocaleOrAction || (!huifu && !hasExplicitBrandTitle))) {
+    if (interactive && !hasExplicitLocaleOrAction) {
         const prompter = createLinePrompter();
         try {
-            if (!hasExplicitLocaleOrAction) {
-                const picked = await promptInteractiveAction({ prompter });
-                if (picked.action === 'uninstall') {
-                    huifu = true;
-                } else if (picked.useTw) {
-                    USE_TW = true;
-                    enableTwConsoleLogs();
-                }
-            }
-            if (!huifu && !hasExplicitBrandTitle) {
-                BRAND_TITLE_MODE = await promptBrandTitleMode(USE_TW, { prompter });
+            const picked = await promptInteractiveAction({ prompter });
+            if (picked.action === 'uninstall') {
+                huifu = true;
+            } else if (picked.useTw) {
+                USE_TW = true;
+                enableTwConsoleLogs();
             }
         } finally {
             prompter.close();

@@ -477,7 +477,7 @@ function extractUiStringsFromBundle(js) {
         addCandidate(val, `prop:${prop}`);
     }
 
-    const condPropRegex = /(?:(?:"(aria-label|data-tooltip-content)")|\b(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|heading|subheading|subtitle|header|content|message|detail))\s*:\s*[^,?{}]+?\?\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+    const condPropRegex = /(?:(?:"(aria-label|data-tooltip-content)")|\b(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|emptyMessage|emptyText|errorMessage|helperText|confirmText|cancelText|buttonText|heading|subheading|subtitle|header|content|message|detail))\s*:\s*[^,?{}]+?\?\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
     while ((m = condPropRegex.exec(js)) !== null) {
         const prop = m[1] || m[2];
         addCandidate(m[3] ?? m[4], `condProp:${prop}`);
@@ -510,11 +510,20 @@ function extractUiStringsFromBundle(js) {
         addCandidate(m[1] ?? m[2], 'jsx:child');
     }
 
-    // 5. 条件属性单侧字符串匹配 (覆盖形如 description: cond ? "str" : createElement(...) 的非对称三元表达式)
-    const condPropSingleRegex = /(?:(?:"(aria-label|data-tooltip-content)")|\b(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|heading|subheading|subtitle|header|content|message|detail))\s*:\s*[^,?{}]+?\?\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+    // 5. 条件属性单侧字符串匹配 (覆盖形如 description: cond ? "str" : expr 及 cond ? expr : "str" 的非对称三元表达式)
+    const condPropSingleRegex = /(?:(?:"(aria-label|data-tooltip-content)")|\b(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|emptyMessage|emptyText|errorMessage|helperText|confirmText|cancelText|buttonText|heading|subheading|subtitle|header|content|message|detail))\s*:\s*[^,?{}]+?\?\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
     while ((m = condPropSingleRegex.exec(js)) !== null) {
         const prop = m[1] || m[2];
         addCandidate(m[3] ?? m[4], `condProp:${prop}`);
+    }
+    const condPropRightRegex = /(?:(?:"(aria-label|data-tooltip-content)")|\b(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|emptyMessage|emptyText|errorMessage|helperText|confirmText|cancelText|buttonText|heading|subheading|subtitle|header|content|message|detail))\s*:\s*[^,{}]+?\?[^:{}]+?:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+    while ((m = condPropRightRegex.exec(js)) !== null) {
+        const prop = m[1] || m[2];
+        addCandidate(m[3] ?? m[4], `condProp:${prop}`);
+    }
+    const getterPropRegex = /\bget\s+(label|sublabel|title|placeholder|description|shortDescription|tooltip|tooltipText|tooltipContent|ariaLabel|emptyMessage|emptyText|heading|subheading|subtitle|header|content|message|detail)\(\)\s*\{\s*return\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/g;
+    while ((m = getterPropRegex.exec(js)) !== null) {
+        addCandidate(m[2] ?? m[3], `getter:${m[1]}`);
     }
 
     // 6. 反引号模板字面量（属性与 createElement 直接子节点）

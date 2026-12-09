@@ -30,7 +30,6 @@
 ![设置 -> 应用设置 -> 汉化与语言控制面板](./showimg/menu.png)
 
 - **界面语言 0 秒热切换**：一键在 `简体中文` / `繁體中文` / `English (Original)` 间无缝切换，无需重启，同步联动主界面、Sidecar 伴生面板、顶部菜单与托盘。
-- **左上角品牌名实时自定义**：支持 `显示英文 Antigravity`、`隐藏`、`显示中文` 三种展示方式，即时生效。
 - **汉化包更新策略与在线自更新**：默认 **仅手动检查（零后台静默联网）**，也可按需一键检查更新或设为随客户端自动联动更新；自动复用代理通道并保护本地配置。
 
 ---
@@ -73,10 +72,9 @@
 > [!TIP]
 > Linux 若目标安装目录（如 `/opt/antigravity`）需要管理员权限，脚本会自动通过 `sudo` 提权并正确清理当前用户的 Electron 缓存。
 
-3. 按交互提示完成两项选择：
-   - **操作与初始语言**：`[1]` 安装简体中文（推荐） / `[2]` 安裝繁體中文 / `[3]` 卸载汉化，还原官方原版英文。
-   - **左上角品牌名**：`[1]` 显示英文 `Antigravity`（推荐） / `[2]` 隐藏品牌名 / `[3]` 显示中文品牌名。
-4. 完成后重新启动 Antigravity 即可生效；**以后切语言、改品牌名、检查汉化包更新，全部直接在客户端「设置 → 应用设置」里操作即可！**
+3. 按交互提示选择操作与初始语言：
+   - `[1]` 安装简体中文（推荐） / `[2]` 安裝繁體中文 / `[3]` 卸载汉化，还原官方原版英文。
+4. 完成后重新启动 Antigravity 即可生效；**以后切语言、检查汉化包更新，全部直接在客户端「设置 → 应用设置」里操作即可！**
 
 > [!TIP]
 > **Windows 防官方自动更新覆盖小技巧**：安装汉化时已自动在 `updater.js` 注入轻量更新自愈钩子，官方自动更新后会自动重注汉化；如需手动作为自检启动命令，也可运行 `node scripts/ensure_localized.js --fix --launch`。
@@ -85,14 +83,11 @@
 <summary><b>⚙️ 命令行非交互参数参考（自动化脚本 / 高级用户）</b></summary>
 
 ```bash
-# 安装简体中文，左上角显示 Antigravity（默认）
-node localization_engine.js --brand-title english
+# 安装简体中文（默认）
+node localization_engine.js --sc
 
-# 安装繁体中文，隐藏左上角品牌名
-node localization_engine.js --tw --brand-title hidden
-
-# 安装简体中文，显示中文品牌名
-node localization_engine.js --brand-title translated
+# 安装繁体中文
+node localization_engine.js --tw
 
 # 一键卸载汉化，无损还原官方原版英文
 node localization_engine.js --huifu

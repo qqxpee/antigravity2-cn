@@ -125,3 +125,147 @@ test('v2.38.0 split-JSX API key link, banked reset splits, System Settings guide
         assert.equal(doc.getElementById('iso-plain-link').textContent, 'your Google AI Studio key');
     }
 });
+
+test('v2.39.0 Settings Search, sidebar team agents, Git push counts, split-JSX credits, and scoped UI terms translate cleanly in SC and TC', async t => {
+    const html = [
+        '<div id="settings-search-palette">',
+        '  <span id="palette-prefix">Settings</span>',
+        '  <input id="palette-input" placeholder="Search settings..." />',
+        '  <div id="palette-empty">Type to search settings</div>',
+        '  <p id="palette-nomatch" data-testid="settings-search-empty">No settings match “foobar”</p>',
+        '</div>',
+        '<div id="v239-dynamic">',
+        '  <button id="hide-agent" aria-label="Hide Planner from sidebar">Hide</button>',
+        '  <button id="show-agent" aria-label="Show Planner in sidebar">Show</button>',
+        '  <span id="git-pushed">Pushed 2 commits to main.</span>',
+        '  <div id="trust-title">Trust folders in MyProj?</div>',
+        '  <span id="live-timer" role="timer" aria-label="Live chat, 1m 10s">1m 10s</span>',
+        '  <span id="google-search">Search Google for "antigravity"</span>',
+        '  <span id="ckpt">Checkpoint #3 (Steps 4–7) (Intent Only)</span>',
+        '  <div id="install-used">Install folder "/tmp/foo" is already in use</div>',
+        '  <span id="turn-one">Turn 3</span>',
+        '  <span id="turn-range">Turns 1–4</span>',
+        '  <button id="del-sq" aria-label="Delete side question: Why?"></button>',
+        '  <button id="env-pill" aria-label="Environment: Cloud"></button>',
+        '  <span id="proj-opt">Project: Demo</span>',
+        '  <span id="fork-cur">Fork in Current Folder</span>',
+        '  <span id="fork-wt">Fork in New Git Worktree</span>',
+        '</div>',
+        '<div id="v239-splits">',
+        '  <div id="credits-split">AI Credits are used when you\'ve exceeded your model quota.<!-- --> Keep track of your current AI Credits in the<!-- --> <button id="models-tab-btn" type="button">Models Tab</button>.</div>',
+        '  <form id="mcp-auth-form"><fieldset><legend id="auth-legend">Authentication</legend></fieldset></form>',
+        '  <button id="relaunch-btn" type="button">Relaunch</button>',
+        '  <nav id="sidebar-nav"><span id="snoozed-sec">Snoozed</span></nav>',
+        '  <h2 id="dictation-h2">Dictation</h2>',
+        '  <button id="vis-toggle" type="button">Private</button>',
+        '  <span id="iso-auth">Authentication</span>',
+        '  <span id="iso-private">Private</span>',
+        '</div>',
+        '<div id="app-settings-root">',
+        '  <h2>App</h2>',
+        '  <div class="flex-col"><div class="agy-card"></div></div>',
+        '</div>'
+    ].join('\n');
+
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!doctype html><html><body>${html}</body></html>`);
+        t.after(() => dom.window.close());
+        const win = dom.window;
+        win.require = (id) => {
+            if (id !== 'electron') throw new Error('unexpected require');
+            return {
+                ipcRenderer: {
+                    on() {},
+                    invoke: async (ch) => {
+                        if (ch === 'ag-cn:get-state') {
+                            return {
+                                runningVersion: '2.39.0',
+                                repoVersion: '2.39.0',
+                                stagedVersion: null,
+                                locale: traditional ? 'zh-TW' : 'zh-CN',
+                                brandTitle: 'english',
+                                updatePolicy: 'manual',
+                                updateChannel: 'auto',
+                                safeMode: false,
+                                repoRoot: 'E:\\qqx\\antigravity2-cn',
+                                installDir: 'C:\\Antigravity',
+                                platform: 'win32',
+                                canAutoRestartApply: true,
+                                transportSummary: 'direct'
+                            };
+                        }
+                        return { ok: true };
+                    }
+                }
+            };
+        };
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 30 && !doc.getElementById('ag-cn-settings-card'); i++) {
+            await settle();
+        }
+
+        // Appearance card must no longer expose the obsolete Top-Left Brand Title control
+        const card = doc.getElementById('ag-cn-settings-card');
+        assert.ok(card, 'Expected ag-cn-settings-card to render');
+        assert.equal(card.textContent.includes('左上角品牌'), false);
+
+        if (!traditional) {
+            assert.equal(doc.getElementById('palette-prefix').textContent, '设置');
+            assert.equal(doc.getElementById('palette-input').getAttribute('placeholder'), '搜索设置...');
+            assert.equal(doc.getElementById('palette-empty').textContent, '输入以搜索设置');
+            assert.equal(doc.getElementById('palette-nomatch').textContent, '没有匹配“foobar”的设置');
+            assert.equal(doc.getElementById('hide-agent').getAttribute('aria-label'), '在侧边栏隐藏 Planner');
+            assert.equal(doc.getElementById('show-agent').getAttribute('aria-label'), '在侧边栏显示 Planner');
+            assert.equal(doc.getElementById('git-pushed').textContent, '已推送 2 个提交至 main。');
+            assert.equal(doc.getElementById('trust-title').textContent, '信任 MyProj 中的文件夹吗？');
+            assert.equal(doc.getElementById('live-timer').getAttribute('aria-label'), '实时对话，1m 10s');
+            assert.equal(doc.getElementById('google-search').textContent, '在 Google 中搜索“antigravity”');
+            assert.equal(doc.getElementById('ckpt').textContent, '检查点 #3 (步骤 4–7)（仅意图）');
+            assert.equal(doc.getElementById('install-used').textContent, '安装文件夹“/tmp/foo”已被使用');
+            assert.equal(doc.getElementById('turn-one').textContent, '第 3 轮');
+            assert.equal(doc.getElementById('turn-range').textContent, '第 1–4 轮');
+            assert.equal(doc.getElementById('del-sq').getAttribute('aria-label'), '删除侧边提问：Why?');
+            assert.equal(doc.getElementById('env-pill').getAttribute('aria-label'), '环境：Cloud');
+            assert.equal(doc.getElementById('proj-opt').textContent, '项目：Demo');
+            assert.equal(doc.getElementById('fork-cur').textContent, '在当前文件夹中分叉');
+            assert.equal(doc.getElementById('fork-wt').textContent, '在新的 Git 工作树中分叉');
+            assert.equal(doc.getElementById('credits-split').textContent, '超出模型配额时将使用 AI 额度。您可以在此查看当前的 AI 额度：模型选项卡。');
+            assert.equal(doc.getElementById('auth-legend').textContent, '身份验证');
+            assert.equal(doc.getElementById('relaunch-btn').textContent, '重新启动');
+            assert.equal(doc.getElementById('snoozed-sec').textContent, '已延后');
+            assert.equal(doc.getElementById('dictation-h2').textContent, '语音听写');
+            assert.equal(doc.getElementById('vis-toggle').textContent, '私密');
+            assert.equal(doc.getElementById('iso-auth').textContent, 'Authentication');
+            assert.equal(doc.getElementById('iso-private').textContent, 'Private');
+        } else {
+            assert.equal(doc.getElementById('palette-prefix').textContent, '設定');
+            assert.equal(doc.getElementById('palette-input').getAttribute('placeholder'), '搜尋設定...');
+            assert.equal(doc.getElementById('palette-empty').textContent, '輸入以搜尋設定');
+            assert.equal(doc.getElementById('palette-nomatch').textContent, '沒有符合「foobar」的設定');
+            assert.equal(doc.getElementById('hide-agent').getAttribute('aria-label'), '在側邊欄隱藏 Planner');
+            assert.equal(doc.getElementById('show-agent').getAttribute('aria-label'), '在側邊欄顯示 Planner');
+            assert.equal(doc.getElementById('git-pushed').textContent, '已推送 2 筆提交至 main。');
+            assert.equal(doc.getElementById('trust-title').textContent, '信任 MyProj 中的資料夾嗎？');
+            assert.equal(doc.getElementById('live-timer').getAttribute('aria-label'), '即時對話，1m 10s');
+            assert.equal(doc.getElementById('google-search').textContent, '在 Google 中搜尋「antigravity」');
+            assert.equal(doc.getElementById('ckpt').textContent, '檢查點 #3 (步驟 4–7)（僅意圖）');
+            assert.equal(doc.getElementById('install-used').textContent, '安裝資料夾「/tmp/foo」已被使用');
+            assert.equal(doc.getElementById('turn-one').textContent, '第 3 輪');
+            assert.equal(doc.getElementById('turn-range').textContent, '第 1–4 輪');
+            assert.equal(doc.getElementById('del-sq').getAttribute('aria-label'), '刪除側邊提問：Why?');
+            assert.equal(doc.getElementById('env-pill').getAttribute('aria-label'), '環境：Cloud');
+            assert.equal(doc.getElementById('proj-opt').textContent, '專案：Demo');
+            assert.equal(doc.getElementById('fork-cur').textContent, '在目前資料夾中建立分支');
+            assert.equal(doc.getElementById('fork-wt').textContent, '在新的 Git Worktree 中建立分支');
+            assert.equal(doc.getElementById('credits-split').textContent, '超出模型配額時將使用 AI 點數。您可以在此檢視目前的 AI 點數：模型分頁。');
+            assert.equal(doc.getElementById('auth-legend').textContent, '身分驗證');
+            assert.equal(doc.getElementById('relaunch-btn').textContent, '重新啟動');
+            assert.equal(doc.getElementById('snoozed-sec').textContent, '已延後');
+            assert.equal(doc.getElementById('dictation-h2').textContent, '語音聽寫');
+            assert.equal(doc.getElementById('vis-toggle').textContent, '私人');
+            assert.equal(doc.getElementById('iso-auth').textContent, 'Authentication');
+            assert.equal(doc.getElementById('iso-private').textContent, 'Private');
+        }
+    }
+});

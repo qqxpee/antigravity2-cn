@@ -30,7 +30,6 @@
 ![設定 -> 應用程式設定 -> 漢化與語言控制面板](./showimg/menu_tw.png)
 
 - **介面語言即時熱切換**：一鍵於 `簡體中文` / `繁體中文` / `English (Original)` 間無縫切換，無需重新啟動，同步聯動主介面、Sidecar 伴生面板、頂部選單與系統匣。
-- **左上角品牌名稱即時自訂**：支援 `顯示英文 Antigravity`、`隱藏`、`顯示中文` 三種顯示方式，即時生效。
 - **語言套件更新原則與線上自更新**：預設 **僅手動檢查（零背景靜默連線）**，亦可依需求一鍵檢查更新或設為隨用戶端自動聯動更新；自動複用代理通道並保護本機設定。
 
 ---
@@ -73,10 +72,9 @@
 > [!TIP]
 > Linux 若目標安裝目錄（如 `/opt/antigravity`）需要管理員權限，指令碼會自動透過 `sudo` 提權並正確清除目前使用者的 Electron 快取。
 
-3. 依互動提示完成兩項選擇：
-   - **操作與初始語言**：`[1]` 安裝簡體中文 / **`[2]` 安裝繁體中文** / `[3]` 解除安裝中文化，還原官方原版英文。
-   - **左上角品牌名稱**：`[1]` 顯示英文 `Antigravity`（推薦） / `[2]` 隱藏品牌名稱 / `[3]` 顯示中文品牌名稱。
-4. 完成後重新啟動 Antigravity 即可生效；**日後切換語言、變更品牌名稱、檢查套件更新，全部直接在用戶端「設定 → 應用程式設定」中操作即可！**
+3. 依互動提示選擇操作與初始語言：
+   - `[1]` 安裝簡體中文 / **`[2]` 安裝繁體中文** / `[3]` 解除安裝中文化，還原官方原版英文。
+4. 完成後重新啟動 Antigravity 即可生效；**日後切換語言、檢查套件更新，全部直接在用戶端「設定 → 應用程式設定」中操作即可！**
 
 > [!TIP]
 > **Windows 防官方自動更新覆寫小技巧**：安裝中文化時已自動於 `updater.js` 注入輕量更新自癒掛鉤，官方自動更新後會自動重新注入中文化；如需手動作為自檢啟動指令，也可執行 `node scripts/ensure_localized.js --fix --launch --tw`。
@@ -85,14 +83,11 @@
 <summary><b>⚙️ 命令列非互動參數參考（自動化指令碼 / 進階使用者）</b></summary>
 
 ```bash
-# 安裝繁體中文，左上角顯示 Antigravity（推薦）
-node localization_engine.js --tw --brand-title english
+# 安裝繁體中文
+node localization_engine.js --tw
 
-# 安裝繁體中文，隱藏左上角品牌名稱
-node localization_engine.js --tw --brand-title hidden
-
-# 安裝繁體中文，顯示繁體中文品牌名稱
-node localization_engine.js --tw --brand-title translated
+# 安裝簡體中文
+node localization_engine.js --sc
 
 # 一鍵解除安裝中文化，無損還原官方原版英文
 node localization_engine.js --huifu

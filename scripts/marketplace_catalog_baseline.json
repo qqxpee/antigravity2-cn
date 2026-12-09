@@ -124,7 +124,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "google-cloud-developer",
     "displayName": "Google Cloud Developer",
-    "version": "1.1.21-agy.983e4f7f",
+    "version": "1.1.21-agy.d56e161c",
     "description": "Google Cloud guidance for coding agents: first-project onboarding, authentication and credential selection, and safety-critical validation for gcloud CLI commands. Includes the Google Developer Knowledge MCP server for grounded, up-to-date Google Cloud documentation."
   },
   {
@@ -132,7 +132,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "google-developer-knowledge",
     "displayName": "Google Developer Knowledge",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "description": "Search and retrieve official documentation across Google Cloud, Gemini, Android, Firebase, Flutter, and Web. Requires Google Cloud credentials (ADC) or an API key."
   },
   {
@@ -188,7 +188,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "modern-web-guidance-plugin",
     "displayName": "Modern Web Guidance",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "description": "Keep your coding agent up to date with the latest web best practices."
   },
   {
@@ -204,7 +204,7 @@
     "marketplace": "antigravity-plugins-official",
     "name": "science-overview",
     "displayName": "Science Overview",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "description": "Antigravity for science highlights, and an overview of the main science plugins."
   },
   {
@@ -278,6 +278,14 @@
     "displayName": "Better Stack",
     "version": "1.3.16",
     "description": "Investigate incidents, check who's on call, and query logs, metrics, traces, errors and RUM in Better Stack. Build dashboards and manage uptime monitors."
+  },
+  {
+    "id": "antigravity-plugins-partners/boardwise",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "boardwise",
+    "displayName": "BoardWise",
+    "version": "0.1.1-agy.3c72cacf",
+    "description": "General guidance for licensed professionals facing licensing-board complaints, investigations, CE audits, deadlines and next steps. Not legal advice."
   },
   {
     "id": "antigravity-plugins-partners/browse",
@@ -392,6 +400,14 @@
     "description": "Research U.S. case law, statutes, regulations, and court rules. Find authorities, check quotations against opinions, and see how later courts cite a case."
   },
   {
+    "id": "antigravity-plugins-partners/directcase-legal-search",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "directcase-legal-search",
+    "displayName": "DirectCase Legal Search",
+    "version": "1.1.1",
+    "description": "Legal research over national and EU law for lawyers: legislation, case law and regulatory decisions, every result linked to its source."
+  },
+  {
     "id": "antigravity-plugins-partners/docusign",
     "marketplace": "antigravity-plugins-partners",
     "name": "docusign",
@@ -422,6 +438,14 @@
     "displayName": "Endor Labs Agent Kit",
     "version": "2.2.4-agy.93b1310c",
     "description": "Packaged workflows for SCA remediation, AI SAST triage, CI/CD posture, malware response, findings review, Endor Labs setup, and more."
+  },
+  {
+    "id": "antigravity-plugins-partners/expo",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "expo",
+    "displayName": "Expo",
+    "version": "1.17.6-agy.4b2c4ea7",
+    "description": "Develop, verify, deploy, and monitor mobile apps with Expo and React Native, from Expo docs to EAS builds, TestFlight, and app stores."
   },
   {
     "id": "antigravity-plugins-partners/figma",
@@ -472,6 +496,14 @@
     "description": "Connect Harvey's legal AI to Antigravity for general legal Q&A, Vault project document analysis, and specialized knowledge source research."
   },
   {
+    "id": "antigravity-plugins-partners/ideals",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "ideals",
+    "displayName": "Ideals",
+    "version": "1.0.1-agy.c97c751b",
+    "description": "Work with your Ideals virtual data rooms: find and read documents, manage rooms, folders, users and permissions, and handle Q&A for due diligence."
+  },
+  {
     "id": "antigravity-plugins-partners/incident-io",
     "marketplace": "antigravity-plugins-partners",
     "name": "incident-io",
@@ -492,7 +524,7 @@
     "marketplace": "antigravity-plugins-partners",
     "name": "invideo",
     "displayName": "invideo",
-    "version": "0.1.5",
+    "version": "0.1.5-agy.e79acd56",
     "description": "Connect your agent to invideo's AI-native video editor. It trims, grades and mixes on a real timeline while you watch every change land."
   },
   {
@@ -720,6 +752,14 @@
     "description": "Deploy, configure, monitor, and troubleshoot apps, databases, and infrastructure on Railway from Antigravity with Railway's agent skill and hosted MCP server."
   },
   {
+    "id": "antigravity-plugins-partners/res-ipsa",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "res-ipsa",
+    "displayName": "Res Ipsa",
+    "version": "1.0.0-agy.19283be6",
+    "description": "Research and note up New Zealand case law and legislation, read judgment text, and search persuasive England & Wales authority. A Res Ipsa account is required."
+  },
+  {
     "id": "antigravity-plugins-partners/scandit-sdk",
     "marketplace": "antigravity-plugins-partners",
     "name": "scandit-sdk",
@@ -758,6 +798,14 @@
     "displayName": "Sentry",
     "version": "1.4.6",
     "description": "Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects."
+  },
+  {
+    "id": "antigravity-plugins-partners/smarter-drafter",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "smarter-drafter",
+    "displayName": "Smarter Drafter",
+    "version": "1.0.3",
+    "description": "Draft client-ready legal documents through natural conversation. Every document is generated deterministically from your firm's approved precedents in Smarter Drafter."
   },
   {
     "id": "antigravity-plugins-partners/soc",
@@ -808,6 +856,14 @@
     "description": "Make your coding agent a better engineer"
   },
   {
+    "id": "antigravity-plugins-partners/syntheia",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "syntheia",
+    "displayName": "Syntheia",
+    "version": "1.0.0-agy.40f3ba67",
+    "description": "Ask questions across your contracts and get answers quoted from the clause text, find provisions, and redline documents in your Syntheia workspace."
+  },
+  {
     "id": "antigravity-plugins-partners/tavily",
     "marketplace": "antigravity-plugins-partners",
     "name": "tavily",
@@ -848,6 +904,14 @@
     "description": "Unity's official plugin for Antigravity, with curated skills for game development, monetization, and performance optimization."
   },
   {
+    "id": "antigravity-plugins-partners/vasara",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "vasara",
+    "displayName": "Vasara",
+    "version": "1.0.1-agy.7a200328",
+    "description": "Reliable Polish, Lithuanian and EU legal sources – legal acts and court rulings, including ECJ rulings, plus ECHR case law. Every result has a link your agent can cite."
+  },
+  {
     "id": "antigravity-plugins-partners/vercel-plugin",
     "marketplace": "antigravity-plugins-partners",
     "name": "vercel-plugin",
@@ -862,6 +926,14 @@
     "displayName": "VirusTotal",
     "version": "0.1.1",
     "description": "Investigate files, URLs, domains and IP addresses with VirusTotal threat intelligence, analysis and submission recovery."
+  },
+  {
+    "id": "antigravity-plugins-partners/whenever",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "whenever",
+    "displayName": "Whenever",
+    "version": "0.1.0-agy.22e6df8a",
+    "description": "Build and manage Whenever workflow automations from Antigravity: write and save workflows, turn them on, and read the results of past runs."
   },
   {
     "id": "antigravity-plugins-partners/whywontai",

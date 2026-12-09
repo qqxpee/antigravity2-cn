@@ -1250,9 +1250,14 @@
         [/^Send message\s+(Enter|⏎|\u23ce)$/i, (m, key) => (USE_TW ? "傳送訊息 " : "发送消息 ") + key],
         [/^Queue message\s+(Enter|⏎|\u23ce)$/i, (m, key) => (USE_TW ? "排隊傳送訊息 " : "排队发送消息 ") + key],
         [/^Send all\s*\((\d+)\)$/i, (m, num) => USE_TW ? ("全部傳送 (" + num + ")") : ("全部发送 (" + num + ")")],
-        [/^Open (Live transcript|Voice transcript),\s*(.+?)(?:\.\s*Summarizing call)?$/i, (m, kind, dur) => {
+        [/^Open (Live transcript|Voice transcript),\s*(.+?)(?:\.\s*(.+))?$/i, (m, kind, dur, tail) => {
             const kZh = /^Live/i.test(kind) ? (USE_TW ? "即時逐字稿" : "实时转录") : (USE_TW ? "語音逐字稿" : "语音转录");
-            const suffix = /Summarizing call$/i.test(m) ? (USE_TW ? "。正在摘要通話" : "。正在总结通话") : "";
+            let suffix = "";
+            if (tail) {
+                suffix = /^Summarizing call$/i.test(tail.trim())
+                    ? (USE_TW ? "。正在摘要通話" : "。正在总结通话")
+                    : ("。" + tail.trim());
+            }
             return (USE_TW ? "開啟" : "打开") + kZh + "，" + dur + suffix;
         }],
         [/^Select all in$/i, () => USE_TW ? "全選 " : "全选 "],
@@ -1453,11 +1458,80 @@
         [/^The folder\s+[“"](.+?)[”"]\s+does not exist\.\s*Would you like to create it\?$/i, (m, name) => USE_TW ? ("資料夾「" + name + "」不存在，是否要建立？") : ("文件夹“" + name + "”不存在，是否要创建？")],
         [/^[“"](.+?)[”"]\s+isn['’]t a valid folder name\.?$/i, (m, name) => USE_TW ? ("「" + name + "」不是有效的資料夾名稱。") : ("“" + name + "”不是有效的文件夹名称。")],
         [/^A file already exists at\s+(.+?)\.?$/i, (m, p) => USE_TW ? ("在 " + p + " 已存在同名檔案。") : ("在 " + p + " 已存在同名文件。")],
-        [/^(Created automation|Enabled|Deleted|Started|Restarted|Failed to delete|Failed to start)\s+"(.+?)"\.?$/i, (m, verb, name) => {
+        [/^(Created automation|Enabled|Deleted|Started|Restarted|Snoozed|Resolved|Failed to delete|Failed to start|Failed to save)\s+"(.+?)"\.?$/i, (m, verb, name) => {
             const vMap = USE_TW
-                ? { 'created automation': '已建立自動化任務', 'enabled': '已啟用', 'deleted': '已刪除', 'started': '已啟動', 'restarted': '已重新啟動', 'failed to delete': '刪除失敗', 'failed to start': '啟動失敗' }
-                : { 'created automation': '已创建自动化任务', 'enabled': '已启用', 'deleted': '已删除', 'started': '已启动', 'restarted': '已重启', 'failed to delete': '删除失败', 'failed to start': '启动失败' };
+                ? { 'created automation': '已建立自動化任務', 'enabled': '已啟用', 'deleted': '已刪除', 'started': '已啟動', 'restarted': '已重新啟動', 'snoozed': '已延後提醒', 'resolved': '已解決', 'failed to delete': '刪除失敗', 'failed to start': '啟動失敗', 'failed to save': '儲存失敗' }
+                : { 'created automation': '已创建自动化任务', 'enabled': '已启用', 'deleted': '已删除', 'started': '已启动', 'restarted': '已重启', 'snoozed': '已延后提醒', 'resolved': '已解决', 'failed to delete': '删除失败', 'failed to start': '启动失败', 'failed to save': '保存失败' };
             return (vMap[verb.toLowerCase()] || verb) + (USE_TW ? "「" : "“") + name + (USE_TW ? "」。" : "”。");
+        }],
+        [/^Install folder\s+"(.+?)"\s+is already in use$/i, (m, dir) => USE_TW ? ("安裝資料夾「" + dir + "」已被使用") : ("安装文件夹“" + dir + "”已被使用")],
+        [/^Failed to (delete workspace|select workspace):\s*(.+)$/i, (m, act, err) => {
+            const aZh = /delete/i.test(act)
+                ? (USE_TW ? '刪除工作區失敗：' : '删除工作区失败：')
+                : (USE_TW ? '選取工作區失敗：' : '选择工作区失败：');
+            return aZh + err;
+        }],
+        // v2.39.0 新增动态词条（侧边栏团队代理显隐、Git 推送计数、工作区信任、MCP 密钥与权限弹窗、语音/远程状态）
+        [/^(Hide|Show)\s+(.+?)\s+(from|in) sidebar$/i, (m, act, name) => (/^hide$/i.test(act) ? (USE_TW ? "在側邊欄隱藏 " : "在侧边栏隐藏 ") : (USE_TW ? "在側邊欄顯示 " : "在侧边栏显示 ")) + name],
+        [/^Hidden\s+(\d+)\s+team agents?\s+from sidebar$/i, (m, n) => USE_TW ? ("已在側邊欄隱藏 " + n + " 個團隊代理") : ("已在侧边栏隐藏 " + n + " 个团队智能体")],
+        [/^(Hidden|Added)\s+(.+?)\s+(from|to) sidebar$/i, (m, act, name) => (/^hidden$/i.test(act) ? (USE_TW ? "已在側邊欄隱藏 " : "已在侧边栏隐藏 ") : (USE_TW ? "已將 " + name + " 加入側邊欄" : "已将 " + name + " 添加到侧边栏")) + (/^hidden$/i.test(act) ? name : "")],
+        [/^(Push|Pushed)\s+(\d+)\s+commits?\s+to\s+(.+?)(\.)?$/i, (m, act, n, branch, dot) => (/^pushed$/i.test(act) ? (USE_TW ? "已推送 " : "已推送 ") : "推送 ") + n + (USE_TW ? " 筆提交至 " : " 个提交至 ") + branch + (dot ? "。" : "")],
+        [/^Pushed to\s+(.+?)(\.)?$/i, (m, branch, dot) => "已推送至 " + branch + (dot ? "。" : "")],
+        [/^Trust folders in\s+(.+?)\?$/i, (m, name) => USE_TW ? ("信任 " + name + " 中的資料夾嗎？") : ("信任 " + name + " 中的文件夹吗？")],
+        [/^Switch environment\s*\((.+)\)$/i, (m, env) => USE_TW ? ("切換環境 (" + env + ")") : ("切换环境 (" + env + ")")],
+        [/^(Live chat|Voice mode),\s*(.+)$/i, (m, kind, dur) => (/^Live/i.test(kind) ? (USE_TW ? "即時對話，" : "实时对话，") : (USE_TW ? "語音模式，" : "语音模式，")) + dur],
+        [/^Search Google for\s+"(.+)"$/i, (m, q) => USE_TW ? ("在 Google 中搜尋「" + q + "」") : ("在 Google 中搜索“" + q + "”")],
+        [/^Account this MCP server uses:\s*(.+)$/i, (m, acc) => (USE_TW ? "此 MCP 伺服器使用的帳戶：" : "此 MCP 服务器使用的账户：") + acc],
+        [/^Add (network secret|environment variable):\s*(.+)$/i, (m, kind, name) => (/network/i.test(kind) ? (USE_TW ? "新增網路密鑰：" : "添加网络密钥：") : (USE_TW ? "新增環境變數：" : "添加环境变量：")) + name],
+        [/^Authorization code for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的授權碼") : (name + " 的授权码")],
+        [/^Checkpoint\s*#(\d+)(?:\s*\(Steps\s*(\d+)\s*[–-]\s*(\d+)\))?(\s*\(Intent Only\))?$/i, (m, id, s1, s2, intent) => (USE_TW ? "檢查點 #" : "检查点 #") + id + (s1 ? (USE_TW ? (" (步驟 " + s1 + "–" + s2 + ")") : (" (步骤 " + s1 + "–" + s2 + ")")) : "") + (intent ? (USE_TW ? "（僅意圖）" : "（仅意图）") : "")],
+        [/^Clicked element\s+"(.+)"$/i, (m, el) => (USE_TW ? "已按一下元素「" : "已点击元素“") + el + (USE_TW ? "」" : "”")],
+        [/^Clone from\s+(.+)$/i, (m, surface) => (USE_TW ? "從 " + surface + " 複製" : "从 " + surface + " 克隆")],
+        [/^Connect GitHub:\s*(.+)$/i, (m, msg) => (USE_TW ? "連線 GitHub：" : "连接 GitHub：") + msg],
+        [/^Connect an account for\s+(.+?)\s+so the agent can run automations while you're offline\.?$/i, (m, list) => USE_TW ? ("請為 " + list + " 連結帳戶，以便代理在您離線時執行自動化。") : ("请为 " + list + " 连接账户，以便智能体在您离线时运行自动化。")],
+        [/^Could not send to selected thread:\s*(.+)$/i, (m, err) => (USE_TW ? "無法傳送至所選討論串：" : "无法发送到所选讨论串：") + err],
+        [/^Could not send to\s+(.+?)(?::\s*(.+))?$/i, (m, target, err) => (USE_TW ? "無法傳送至 " : "无法发送至 ") + target + (err ? ("：" + err) : "")],
+        [/^Couldn't load plugin configuration:\s*(.+)$/i, (m, err) => (USE_TW ? "無法載入外掛程式設定：" : "无法加载插件配置：") + err],
+        [/^Hide details for\s+(.+)$/i, (m, name) => USE_TW ? ("隱藏 " + name + " 的詳細資料") : ("隐藏 " + name + " 的详细信息")],
+        [/^Details for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的詳細資料") : (name + " 的详细信息")],
+        [/^Edit side question title:\s*(.+)$/i, (m, name) => (USE_TW ? "編輯側邊提問標題：" : "编辑侧边提问标题：") + name],
+        [/^Filter skills and rules:\s*(.+)$/i, (m, val) => (USE_TW ? "篩選技能與規則：" : "筛选技能和规则：") + val],
+        [/^Fix with Agent:\s*(.+)$/i, (m, srv) => (USE_TW ? "使用代理修復：" : "使用智能体修复：") + srv],
+        [/^Label for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的標籤") : (name + " 的标签")],
+        [/^More actions for\s+(.+)$/i, (m, name) => name + " 的更多操作"],
+        [/^More options for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的更多選項") : (name + " 的更多选项")],
+        [/^New secret for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的新密鑰") : (name + " 的新密钥")],
+        [/^Open Subagent:\s*(.+)$/i, (m, name) => (USE_TW ? "開啟子代理：" : "打开子代理：") + name],
+        [/^Participants:\s*(.+)$/i, (m, list) => (USE_TW ? "參與者：" : "参与者：") + list],
+        [/^Relaunch\s+(.+?)\s+for\s+(.+)$/i, (m, app, target) => USE_TW ? ("為 " + target + " 重新啟動 " + (/^the app$/i.test(app) ? "應用程式" : app)) : ("为 " + target + " 重新启动 " + (/^the app$/i.test(app) ? "应用" : app))],
+        [/^Retry loading sign-in for\s+(.+)$/i, (m, name) => USE_TW ? ("重試載入 " + name + " 的登入") : ("重试加载 " + name + " 的登录")],
+        [/^Retry loading\s+(.+?)\s+configuration$/i, (m, name) => USE_TW ? ("重試載入 " + name + " 設定") : ("重试加载 " + name + " 配置")],
+        [/^Retrying transcription\s*\(attempt\s*(\d+)\)(\.\.\.|…)?$/i, (m, n, ell) => (USE_TW ? ("正在重試轉錄（第 " + n + " 次嘗試）") : ("正在重试转录（第 " + n + " 次尝试）")) + (ell || '')],
+        [/^Running for\s+(.+)$/i, (m, dur) => (USE_TW ? "已執行 " : "已运行 ") + dur],
+        [/^Secret for a new\s+(.+?)\s+account$/i, (m, p) => USE_TW ? ("新 " + p + " 帳戶的密鑰") : ("新 " + p + " 账户的密钥")],
+        [/^Secret for\s+(.+)$/i, (m, p) => USE_TW ? (p + " 的密鑰") : (p + " 的密钥")],
+        [/^Select model with\s+(.+)$/i, (m, k) => (USE_TW ? "使用 " + k + " 選擇模型" : "使用 " + k + " 选择模型")],
+        [/^Sign in to use\s+(.+?)!$/i, (m, app) => USE_TW ? ("登入以使用 " + app + "！") : ("登录以使用 " + app + "！")],
+        [/^Sign in to\s+(.+)$/i, (m, name) => (USE_TW ? "登入 " : "登录 ") + name],
+        [/^This plugin in\s+(.+?)\s+may have looser code review\.\s*Review its contents before adding the bundle\.?$/i, (m, src) => USE_TW ? (src + " 中的此外掛程式程式碼審查可能較為寬鬆，新增套裝前請先檢視其內容。") : (src + " 中的此插件代码审查可能较为宽松，添加集合前请先检查其内容。")],
+        [/^These plugins in\s+(.+?)\s+may have looser code review\.\s*Review their contents before adding the bundle\.?$/i, (m, src) => USE_TW ? (src + " 中的這些外掛程式程式碼審查可能較為寬鬆，新增套裝前請先檢視其內容。") : (src + " 中的这些插件代码审查可能较为宽松，添加集合前请先检查其内容。")],
+        [/^Unable to search @(.+)$/i, (m, t) => (USE_TW ? "無法搜尋 @" : "无法搜索 @") + t],
+        [/^Workflow app access\s*\((.+)\)$/i, (m, name) => (USE_TW ? "工作流程應用程式存取 (" : "工作流应用访问 (") + name + ")"],
+        [/^Workflow confirmation\s*\((.+)\)$/i, (m, name) => (USE_TW ? "工作流程確認 (" : "工作流确认 (") + name + ")"],
+        [/^All changes since\s+(.+)$/i, (m, ref) => "自 " + (/^the branch point$/i.test(ref) ? (USE_TW ? "分支起點" : "分支起点") : ref) + (USE_TW ? " 以來的所有變更" : " 以来的所有更改")],
+        [/^App view for\s+(.+)$/i, (m, name) => USE_TW ? (name + " 的應用程式檢視") : (name + " 的应用视图")],
+        [/^Permanently delete your\s+(.+?)\s+conversations,\s*projects,\s*scheduled tasks,\s*connected plugins and settings\.\s*Data in the desktop app and your Google account are not affected\.?$/i, (m, s) => USE_TW ? ("永久刪除您的 " + s + " 對話、專案、排程任務、已連結外掛程式與設定。桌面應用程式與您的 Google 帳戶中的資料不受影響。") : ("永久删除您的 " + s + " 会话、项目、定时任务、已连接插件和设置。桌面应用和您的 Google 账户中的数据不受影响。")],
+        [/^Turn\s+(\d+)$/i, (m, n) => USE_TW ? ("第 " + n + " 輪") : ("第 " + n + " 轮")],
+        [/^Turns\s+(\d+)\s*[–-]\s*(\d+)$/i, (m, a, b) => USE_TW ? ("第 " + a + "–" + b + " 輪") : ("第 " + a + "–" + b + " 轮")],
+        [/^Delete side question:\s*(.+)$/i, (m, title) => (USE_TW ? "刪除側邊提問：" : "删除侧边提问：") + title],
+        [/^Keep:\s*(.+)$/i, (m, val) => (USE_TW ? "保留：" : "保留：") + val],
+        [/^Environment:\s*(.+)$/i, (m, env) => (USE_TW ? "環境：" : "环境：") + env],
+        [/^Project:\s*(.+)$/i, (m, name) => (USE_TW ? "專案：" : "项目：") + name],
+        [/^(Adding|Enabling|Add & apply)\s+(.+)$/i, (m, act, name) => {
+            const a = act.toLowerCase();
+            if (a === 'adding') return (USE_TW ? "正在新增 " : "正在添加 ") + name;
+            if (a === 'enabling') return (USE_TW ? "正在啟用 " : "正在启用 ") + name;
+            return (USE_TW ? "新增並套用 " : "添加并应用 ") + name;
         }],
         [/^(Unfold|Fold)\s+lines\s+(\d+)-(\d+)$/i, (m, act, a, b) => (/^unfold$/i.test(act) ? (USE_TW ? "展開第 " : "展开第 ") : (USE_TW ? "摺疊第 " : "折叠第 ")) + a + "-" + b + " 行"],
         [/^Failed to save cloud permission settings:\s*(.+)$/i, (m, err) => (USE_TW ? "儲存雲端權限設定失敗：" : "保存云端权限设置失败：") + err],
@@ -3152,6 +3226,49 @@
         if (valNorm === 'in your browser.' && (p.closest?.('[data-testid="mcp-server-browser-sign-in"]') || (p.getAttribute?.('role') === 'status' && /^(?:Finish signing in to|请在浏览器中完成登录|請在瀏覽器中完成登入)/i.test(pText.trim())))) {
             return '。';
         }
+        // v2.39.0 分段 JSX 与上下文限定词（AI 额度 Models Tab 链接、侧边栏延后/菜单/按钮状态等）
+        if (valNorm === 'Keep track of your current AI Credits in the') {
+            return USE_TW ? '您可以在此檢視目前的 AI 點數：' : '您可以在此查看当前的 AI 额度：';
+        }
+        if (valNorm === '.' && /Keep track of your current AI Credits|Models Tab|模型选项卡|模型分頁/i.test(pText)) {
+            return '。';
+        }
+        if (valNorm === 'Authentication' && (p.tagName === 'LEGEND' || p.closest?.('[role="dialog"], form'))) {
+            return USE_TW ? '身分驗證' : '身份验证';
+        }
+        if (valNorm === 'Dictation' && (p.tagName === 'H1' || p.tagName === 'H2' || p.tagName === 'H3' || p.closest?.('#dictation, [data-testid="settings-search-results"]'))) {
+            return USE_TW ? '語音聽寫' : '语音听写';
+        }
+        if (valNorm === 'Confirmation' && p.closest?.('[data-testid="computer-confirmation-card"]')) {
+            return USE_TW ? '確認' : '确认';
+        }
+        if (valNorm === 'Relaunch' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '重新啟動' : '重新启动';
+        }
+        if (valNorm === 'Snoozed' && p.closest?.('nav, aside, [data-testid^="inbox-"], [role="region"], button, [role="menuitem"]')) {
+            return USE_TW ? '已延後' : '已延后';
+        }
+        if (valNorm === 'Tomorrow' && p.closest?.('[role="menuitem"], [role="option"], [data-testid*="snooze"], [data-testid^="conversation-row-"]')) {
+            return '明天';
+        }
+        if (valNorm === 'Unverified' && p.classList?.contains('text-warning')) {
+            return USE_TW ? '未驗證' : '未验证';
+        }
+        if (valNorm === 'Granted' && p.classList?.contains('sr-only') && p.closest?.('[data-testid^="computer-permissions-"]')) {
+            return USE_TW ? '已授權' : '已授权';
+        }
+        if (valNorm === 'Mentioned' && p.previousElementSibling?.textContent?.trim() === '@') {
+            return '提及我的';
+        }
+        if (valNorm === 'Collapse' && (p.tagName === 'BUTTON' || p.closest?.('button'))) {
+            return USE_TW ? '收合' : '收起';
+        }
+        if (valNorm === 'Member' && p.classList?.contains('text-muted-foreground') && p.closest?.('[data-testid^="new-team-agent-"]')) {
+            return USE_TW ? '成員' : '成员';
+        }
+        if ((valNorm === 'Private' || valNorm === 'Shared') && (p.closest?.('button, [role="menuitem"], [role="switch"]') || /Everyone in this project sees this|Only you see this/i.test(p.parentElement ? getParentText(p.parentElement) : ''))) {
+            return valNorm === 'Private' ? (USE_TW ? '私人' : '私密') : (USE_TW ? '共用' : '共享');
+        }
         return null;
     }
 
@@ -4467,11 +4584,6 @@
             sectionTitle: '汉化与语言 (Antigravity CN)',
             langLabel: '界面语言',
             langDesc: '实时切换界面、菜单、托盘与伴生面板语言（免重启）。',
-            brandLabel: '左上角品牌名',
-            brandDesc: '控制窗口顶部 Antigravity 品牌标题的显示方式。',
-            brandEnglish: '显示英文 Antigravity',
-            brandHidden: '隐藏',
-            brandTranslated: '显示中文',
             policyLabel: '汉化包更新策略',
             policyDesc: '默认仅手动检查，保持零后台联网；需要时可按需检查或随客户端联动更新。',
             policyManual: '仅手动检查（推荐·稳健）',
@@ -4518,11 +4630,6 @@
             sectionTitle: '漢化與語言 (Antigravity CN)',
             langLabel: '介面語言',
             langDesc: '即時切換介面、選單、系統匣與伴生面板語言（免重啟）。',
-            brandLabel: '左上角品牌名稱',
-            brandDesc: '控制視窗頂部 Antigravity 品牌標題的顯示方式。',
-            brandEnglish: '顯示英文 Antigravity',
-            brandHidden: '隱藏',
-            brandTranslated: '顯示中文',
             policyLabel: '漢化包更新原則',
             policyDesc: '預設僅手動檢查，保持零背景連線；需要時可手動檢查或隨用戶端自動更新。',
             policyManual: '僅手動檢查（推薦·穩健）',
@@ -4569,11 +4676,6 @@
             sectionTitle: 'Language & Localization (Antigravity CN)',
             langLabel: 'Interface Language',
             langDesc: 'Switch UI, native menu, tray, and sidecar language immediately without restarting.',
-            brandLabel: 'Top-Left Brand Title',
-            brandDesc: 'Control how the Antigravity title is displayed (applies immediately).',
-            brandEnglish: 'Show Antigravity',
-            brandHidden: 'Hide',
-            brandTranslated: 'Show Chinese',
             policyLabel: 'Localization Update Policy',
             policyDesc: 'Manual by default (zero background network traffic).',
             policyManual: 'Manual only (Recommended)',
@@ -4799,26 +4901,7 @@
         }
         card.appendChild(buildSettingRow(copy.langLabel, copy.langDesc, langBtns));
 
-        // 2. 左上角品牌名（0ms 乐观热切）
-        const brandBtns = document.createElement('div');
-        brandBtns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
-        for (const [bVal, bText] of [
-            ['english', copy.brandEnglish],
-            ['hidden', copy.brandHidden],
-            ['translated', copy.brandTranslated]
-        ]) {
-            brandBtns.appendChild(createPillButton(bText, st.brandTitle === bVal, cardBusy, () => {
-                if (activeBrandTitle === bVal) return;
-                if (cardState) cardState.brandTitle = bVal;
-                applyRuntimePrefs({ brandTitle: bVal });
-                Promise.resolve(ipcRenderer.invoke('ag-cn:set-prefs', { brandTitle: bVal })).then((res) => {
-                    if (res && res.state) cardState = res.state;
-                }).catch(() => {});
-            }));
-        }
-        card.appendChild(buildSettingRow(copy.brandLabel, copy.brandDesc, brandBtns));
-
-        // 3. 更新策略
+        // 2. 更新策略
         const policySelect = document.createElement('select');
         policySelect.setAttribute('data-ag-cn-control', 'update-policy');
         policySelect.disabled = cardBusy;
