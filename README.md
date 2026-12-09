@@ -38,7 +38,7 @@
 
 - **设置内 0 秒三语实时热切换**：单次安装同时内置简体中文、台湾标准繁体中文与原版英文，后续随时在客户端 **「设置 → 应用设置」** 中免重启瞬时切换，无需反复重跑安装脚本。
 - **三端极简统一入口**：Windows (`install_win.bat`)、macOS (`install_mac.command`)、Linux (`install_linux.sh`) 各仅保留 1 份统一入口脚本，交互选择初始语言（简 / 繁）或一键卸载还原原版。
-- **内置零依赖在线自更新 & 原子回滚**：纯 Node.js 原生传输层，自动支持 `proxy_config` / 系统环境变量的 SOCKS5（强制远程 DNS 防泄漏）、HTTP CONNECT、直连及可选镜像级联；更新前强制 SHA-256 校验与语法预检，保留 `.backup_prev/` 支持一键回滚，严格跳过 `proxy_config/` 与个人偏好文件。
+- **内置零依赖在线自更新 & 原子回滚**：纯 Node.js 原生传输层，自动支持 `proxy_config` / 环境变量 / Windows 与 macOS 系统代理的 SOCKS5（强制远程 DNS 防泄漏）、HTTP CONNECT、直连及可选镜像级联；更新前强制 SHA-256 校验与语法预检，保留 `.backup_prev/` 支持一键回滚，严格跳过 `proxy_config/` 与个人偏好文件。
 - **全量深度汉化 + 严格内容隔离**：覆盖主界面、悬浮提示 (Tooltip)、Sidecar 伴生面板（含 Swarm 与 `plugin://` 子框架）、顶部菜单、托盘与原生右键菜单、主进程原生弹窗（退出确认、WSL/SSH 提示、设备与 Passkey 选择等）、更新弹窗及加载页；通过 `WeakMap` / `WeakSet` 与 Shadow DOM 穿透严格隔离代码编辑器、终端与正文，绝不误伤代码。
 - **安全可逆 + 启动白屏熔断保护**：首次运行自动备份原始 `app.asar.bak`，候选包逐文件校验通过后才原子替换；内置启动健康探测与白屏熔断器（连续异常自动退回原版安全模式，不影响启动且绝不破坏备份），随时支持一键无损还原官方英文。
 
@@ -146,7 +146,7 @@ node localization_engine.js --huifu
 <summary><b>5. 客户端内点击「检查更新 / 下载并更新」提示受保护或连接失败怎么办？</b></summary>
 
 - **Git 工作区保护**：如果您是通过 `git clone` 获取源码且本地存在未提交修改，自更新器会自动拒绝覆写以防止破坏您的开发改动；请直接使用 `git pull` 同步。
-- **网络代理优先级**：内置传输层按 `proxy_config/config.json` → `客户端目录/config.json` → 环境变量（`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`）→ 直连 → 可选镜像的顺序自动探测，可在卡片底部「更新通道」行直接查看当前生效通道。
+- **网络代理优先级**：内置传输层按 `proxy_config/config.json` → `客户端目录/config.json` → 环境变量（`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`）→ 操作系统系统代理（Windows 注册表 / macOS `scutil`）→ 直连 → 可选镜像的顺序自动探测，可在卡片底部「更新通道」行直接查看当前生效通道。
 - **macOS / 只读目录**：若当前汉化包或客户端目录不可写，卡片会给出可直接复制执行的终端命令提示。
 
 </details>
@@ -163,9 +163,15 @@ node localization_engine.js --huifu
 
 ---
 
-### 2. 网络透明代理自动注入（Windows 免 TUN 方案）
+### 2. 网络透明代理自动注入（Windows 免 TUN 方案，v2.39.0+ 已非必需）
 
-如果您处于网络受限环境（如连通 Google AI / Gemini 接口受阻），且不希望开启系统全局虚拟网卡 / TUN 模式，本项目支持在安装汉化时**自动联动注入 Windows 免 TUN 强制代理工具**（基于开源项目 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)**）：
+> [!NOTE]
+> **从 Antigravity v2.39.0 开始，绝大多数用户已不再需要 `proxy_config` 注入：**
+> - 官方 v2.39.0 已修复 Windows / macOS 下忽略操作系统系统代理的问题，只要您的代理工具开启了**系统代理**，Antigravity 登录与请求即可直接跟随系统代理运行；
+> - 本汉化包的内置在线自更新同样已支持自动读取 Windows / macOS 系统代理（`system_proxy`）。
+> - 仅当您**不开启系统代理**（仅本地端口监听）或需要针对 Antigravity 单独强制代理分流时，才仍需按下方方式配置 `proxy_config/`；已有旧版注入文件的用户可按需清理 `proxy_config/` 与安装目录下的代理 `.dll` / `config.json`。
+
+如果您处于网络受限环境（如连通 Google AI / Gemini 接口受阻），且不希望开启系统代理或全局虚拟网卡 / TUN 模式，本项目仍保留安装汉化时**自动联动注入 Windows 免 TUN 强制代理工具**的能力（基于开源项目 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)**）：
 
 1. 前往 **[yuaotian/antigravity-proxy](https://github.com/yuaotian/antigravity-proxy)** 获取最新编译好的代理文件（如 `.dll` 劫持模块及 `config.json`）。
 2. 在当前 `antigravity2-cn` 根目录新建 `proxy_config` 文件夹（已加入 `.gitignore`，不会被 Git 提交，且**内置自更新会自动跳过保留**）。

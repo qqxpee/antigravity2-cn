@@ -10,6 +10,9 @@ const http = require('node:http');
 const https = require('node:https');
 
 const {
+    parseWindowsRegQuery,
+    parseMacScutilProxy,
+    detectSystemProxies,
     resolveTransportChain,
     rewriteMirrorUrl,
     fetchBufferWithCascade
@@ -256,7 +259,8 @@ test('resolveTransportChain honors priority order, installDir fallback, env case
             https_proxy: 'socks5://127.0.0.1:18080', // 与 proxy_config 重复，应去重
             http_proxy: 'http://user:pass@127.0.0.1:7890',
             ALL_PROXY: 'socks5h://127.0.0.1:10808'
-        }
+        },
+        systemProxies: []
     });
 
     assert.equal(chain1.length, 6);
@@ -288,7 +292,7 @@ test('resolveTransportChain honors priority order, installDir fallback, env case
         }
     }));
 
-    const chain2 = resolveTransportChain({ repoRoot, installDir, env: {} });
+    const chain2 = resolveTransportChain({ repoRoot, installDir, env: {}, systemProxies: [] });
     assert.deepEqual(
         chain2.map((c) => c.label),
         ['install_config (http://127.0.0.1:10809)', 'direct']
@@ -621,8 +625,119 @@ test('cascades to mirror when direct fails and enforces maxRedirects limit', asy
     // updateChannel === 'direct' 强制仅直连
     const directOnly = resolveTransportChain({
         env: { HTTPS_PROXY: 'socks5://127.0.0.1:18080' },
+        systemProxies: ['http://127.0.0.1:18080'],
         updateChannel: 'direct'
     });
     assert.equal(directOnly.length, 1);
     assert.equal(directOnly[0].kind, 'direct');
+});
+
+test('auto-detects Windows & macOS OS system proxy in auto mode without overriding explicit channels', async (t) => {
+    // 1. Windows 注册表单一地址格式 (Clash / v2rayN 常见)
+    const winSingle = parseWindowsRegQuery([
+        '',
+        'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
+        '    ProxyEnable    REG_DWORD    0x1',
+        '    ProxyServer    REG_SZ    127.0.0.1:18080',
+        ''
+    ].join('\r\n'));
+    assert.equal(winSingle.length, 1);
+    assert.equal(winSingle[0].label, 'system_proxy (http://127.0.0.1:18080)');
+
+    // 2. Windows 注册表分协议格式（优先 https -> http -> socks）
+    const winMulti = parseWindowsRegQuery([
+        '    ProxyEnable    REG_DWORD    0x1',
+        '    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7891;socks=127.0.0.1:7892'
+    ].join('\r\n'));
+    assert.deepEqual(
+        winMulti.map((p) => p.label),
+        [
+            'system_proxy (http://127.0.0.1:7891)',
+            'system_proxy (http://127.0.0.1:7890)',
+            'system_proxy (socks5://127.0.0.1:7892)'
+        ]
+    );
+
+    // 3. ProxyEnable = 0x0 时返回空
+    assert.deepEqual(parseWindowsRegQuery('    ProxyEnable    REG_DWORD    0x0\r\n    ProxyServer    REG_SZ    127.0.0.1:18080\r\n'), []);
+
+    // 4. macOS scutil --proxy 解析（包含嵌套 ExceptionsList 块不应干扰）
+    const macProxies = parseMacScutilProxy([
+        '<dictionary> {',
+        '  ExceptionsList : <array> {',
+        '    0 : *.local',
+        '    1 : 169.254/16',
+        '  }',
+        '  HTTPEnable : 1',
+        '  HTTPPort : 7890',
+        '  HTTPProxy : 127.0.0.1',
+        '  HTTPSEnable : 1',
+        '  HTTPSPort : 7890',
+        '  HTTPSProxy : 127.0.0.1',
+        '  SOCKSEnable : 1',
+        '  SOCKSPort : 7891',
+        '  SOCKSProxy : 127.0.0.1',
+        '}'
+    ].join('\n'));
+    assert.deepEqual(
+        macProxies.map((p) => p.label),
+        [
+            'system_proxy (http://127.0.0.1:7890)',
+            'system_proxy (http://127.0.0.1:7890)',
+            'system_proxy (socks5://127.0.0.1:7891)'
+        ]
+    );
+
+    // 5. detectSystemProxies 注入 execFileSyncFn 测试 win32 / darwin / 异常回退
+    const winDetected = detectSystemProxies({
+        platform: 'win32',
+        execFileSyncFn: () => '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:18080\r\n'
+    });
+    assert.equal(winDetected[0].label, 'system_proxy (http://127.0.0.1:18080)');
+    assert.deepEqual(detectSystemProxies({ platform: 'win32', execFileSyncFn: () => { throw new Error('ENOENT'); } }), []);
+
+    // 6. auto 链路顺序：env -> system_proxy（去重） -> direct；显式 mirror/direct 不受系统代理影响
+    const chain = resolveTransportChain({
+        env: { HTTPS_PROXY: 'http://127.0.0.1:7890' },
+        systemProxies: macProxies
+    });
+    assert.deepEqual(
+        chain.map((c) => c.label),
+        [
+            'env:HTTPS_PROXY (http://127.0.0.1:7890)',
+            'system_proxy (socks5://127.0.0.1:7891)',
+            'direct'
+        ]
+    );
+
+    // 7. 端到端验证：无 proxy_config / 无 env 时，fetchBufferWithCascade 自动走 system_proxy 拉取 HTTPS
+    const expectedBody = Buffer.from('system-proxy-auto-ok');
+    const httpsServer = https.createServer({ key: TEST_KEY, cert: TEST_CERT }, (_req, res) => {
+        res.writeHead(200);
+        res.end(expectedBody);
+    });
+    const httpsPort = await listenServer(httpsServer);
+    t.after(() => closeServer(httpsServer));
+
+    const httpProxy = createMockHttpConnectProxy({
+        routeMap: {
+            'mock-github.test': { host: '127.0.0.1', port: httpsPort }
+        }
+    });
+    const proxyPort = await listenServer(httpProxy.server);
+    t.after(async () => {
+        httpProxy.destroyAll();
+        await closeServer(httpProxy.server);
+    });
+
+    const res = await fetchBufferWithCascade('https://mock-github.test/manifest.json', {
+        env: {},
+        systemProxies: [`http://127.0.0.1:${proxyPort}`],
+        tlsOptions: { ca: TEST_CERT }
+    });
+    assert.equal(res.ok, true, res.error);
+    assert.deepEqual(res.buffer, expectedBody);
+    assert.equal(res.transportLabel, `system_proxy (http://127.0.0.1:${proxyPort})`);
+    assert.equal(httpProxy.records.length, 1);
+    assert.equal(httpProxy.records[0].host, 'mock-github.test');
 });

@@ -17,6 +17,7 @@ const net = require('node:net');
 const tls = require('node:tls');
 const http = require('node:http');
 const https = require('node:https');
+const child_process = require('node:child_process');
 const { URL } = require('node:url');
 
 const DEFAULT_TIMEOUT_MS = 4000;
@@ -155,10 +156,126 @@ function normalizeMirrorBase(rawValue) {
     }
 }
 
+function parseWindowsProxyServer(rawServer) {
+    if (typeof rawServer !== 'string') return [];
+    const trimmed = rawServer.trim();
+    if (!trimmed) return [];
+    const entries = [];
+    if (trimmed.includes('=')) {
+        const byScheme = Object.create(null);
+        for (const part of trimmed.split(';')) {
+            const eqIdx = part.indexOf('=');
+            if (eqIdx === -1) continue;
+            const k = part.slice(0, eqIdx).trim().toLowerCase();
+            const v = part.slice(eqIdx + 1).trim();
+            if (k && v && !byScheme[k]) byScheme[k] = v;
+        }
+        const ordered = [
+            ['https', 'http://'],
+            ['http', 'http://'],
+            ['socks5', 'socks5://'],
+            ['socks', 'socks5://']
+        ];
+        for (const [key, defaultPrefix] of ordered) {
+            const rawVal = byScheme[key];
+            if (!rawVal) continue;
+            const candidate = rawVal.includes('://') ? rawVal : (defaultPrefix + rawVal);
+            const parsed = parseProxyUrl(candidate, 'system_proxy');
+            if (parsed) entries.push(parsed);
+        }
+        return entries;
+    }
+    const single = parseProxyUrl(trimmed, 'system_proxy');
+    return single ? [single] : [];
+}
+
+function parseWindowsRegQuery(output) {
+    if (typeof output !== 'string' || !output.trim()) return [];
+    const enableMatch = output.match(/^\s*ProxyEnable\s+REG_DWORD\s+(0x[0-9a-f]+|\d+)\s*$/im);
+    if (!enableMatch) return [];
+    const rawEnable = enableMatch[1].toLowerCase();
+    const enabled = rawEnable.startsWith('0x') ? parseInt(rawEnable, 16) : parseInt(rawEnable, 10);
+    if (enabled !== 1) return [];
+    const serverMatch = output.match(/^\s*ProxyServer\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/im);
+    if (!serverMatch) return [];
+    return parseWindowsProxyServer(serverMatch[1]);
+}
+
+function parseMacScutilProxy(output) {
+    if (typeof output !== 'string' || !output.trim()) return [];
+    const kv = Object.create(null);
+    let depth = 0;
+    for (const rawLine of output.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (line.endsWith('{')) {
+            depth++;
+            continue;
+        }
+        if (line === '}') {
+            if (depth > 0) depth--;
+            continue;
+        }
+        if (depth !== 1) continue;
+        const sep = line.indexOf(':');
+        if (sep === -1) continue;
+        const k = line.slice(0, sep).trim();
+        const v = line.slice(sep + 1).trim();
+        if (k) kv[k] = v;
+    }
+    const entries = [];
+    const pushIfEnabled = (enableKey, hostKey, portKey, type) => {
+        if (kv[enableKey] !== '1') return;
+        const host = stripBrackets(kv[hostKey] || '');
+        const port = kv[portKey] ? Number(kv[portKey]) : DEFAULT_PROXY_PORTS[type];
+        if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return;
+        const parsed = parseProxyObject({ type, host, port }, 'system_proxy');
+        if (parsed) entries.push(parsed);
+    };
+    // macOS HTTPSProxy 为用于 HTTPS 流量的 HTTP CONNECT 代理
+    pushIfEnabled('HTTPSEnable', 'HTTPSProxy', 'HTTPSPort', 'http');
+    pushIfEnabled('HTTPEnable', 'HTTPProxy', 'HTTPPort', 'http');
+    pushIfEnabled('SOCKSEnable', 'SOCKSProxy', 'SOCKSPort', 'socks5');
+    return entries;
+}
+
+function detectSystemProxies({
+    platform = process.platform,
+    execFileSyncFn = child_process.execFileSync
+} = {}) {
+    try {
+        if (platform === 'win32') {
+            const out = execFileSyncFn('reg', [
+                'query',
+                'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
+            ], {
+                encoding: 'utf8',
+                timeout: 1500,
+                windowsHide: true,
+                stdio: ['ignore', 'pipe', 'ignore']
+            });
+            return parseWindowsRegQuery(out);
+        }
+        if (platform === 'darwin') {
+            const out = execFileSyncFn('scutil', ['--proxy'], {
+                encoding: 'utf8',
+                timeout: 1500,
+                stdio: ['ignore', 'pipe', 'ignore']
+            });
+            return parseMacScutilProxy(out);
+        }
+    } catch {
+        // 系统代理查询工具不可用或超时时安全回退为空，避免阻断后续直连/镜像通道
+        return [];
+    }
+    return [];
+}
+
 function resolveTransportChain({
     repoRoot,
     installDir,
     env,
+    systemProxies,
     updateChannel = 'auto',
     updateMirrorUrl = '',
     updateProxyUrl = ''
@@ -219,6 +336,20 @@ function resolveTransportChain({
         const raw = getEnvCaseInsensitive(envSource, key);
         if (raw) {
             addProxy(parseProxyUrl(raw, `env:${key}`));
+        }
+    }
+
+    // 2.5 操作系统系统代理（Windows Internet Settings 注册表 / macOS scutil --proxy）
+    const sysList = systemProxies !== undefined ? systemProxies : detectSystemProxies();
+    if (Array.isArray(sysList)) {
+        for (const item of sysList) {
+            if (typeof item === 'string') {
+                addProxy(parseProxyUrl(item, 'system_proxy'));
+            } else if (item && item.kind === 'proxy') {
+                addProxy(item);
+            } else if (item && typeof item === 'object') {
+                addProxy(parseProxyObject(item, 'system_proxy'));
+            }
         }
     }
 
@@ -907,6 +1038,7 @@ async function fetchBufferWithCascade(targetUrl, options = {}) {
             repoRoot: options.repoRoot,
             installDir: options.installDir,
             env: options.env,
+            systemProxies: options.systemProxies,
             updateChannel: options.updateChannel,
             updateMirrorUrl: options.updateMirrorUrl,
             updateProxyUrl: options.updateProxyUrl
@@ -975,6 +1107,10 @@ module.exports = {
     DEFAULT_MAX_REDIRECTS,
     normalizeMirrorBase,
     parseProxyUrl,
+    parseWindowsProxyServer,
+    parseWindowsRegQuery,
+    parseMacScutilProxy,
+    detectSystemProxies,
     resolveTransportChain,
     rewriteMirrorUrl,
     fetchBufferWithCascade

@@ -281,8 +281,12 @@ function buildMainStateCenterCode({
     };
 
     let cachedTransportSummary = null;
+    let cachedTransportAt = 0;
+    const TRANSPORT_CACHE_TTL_MS = 5000;
     const resolveTransportSummary = (forceRefresh = false) => {
-        if (cachedTransportSummary && !forceRefresh) return cachedTransportSummary;
+        if (cachedTransportSummary && !forceRefresh && (Date.now() - cachedTransportAt) < TRANSPORT_CACHE_TTL_MS) {
+            return cachedTransportSummary;
+        }
         try {
             if (state.repoRoot) {
                 const modPath = path.join(state.repoRoot, 'src', 'net_transport.js');
@@ -301,14 +305,17 @@ function buildMainStateCenterCode({
                         });
                         if (Array.isArray(chain) && chain.length > 0 && chain[0].label) {
                             cachedTransportSummary = chain[0].label;
+                            cachedTransportAt = Date.now();
                             return cachedTransportSummary;
                         }
                         if (state.updateChannel === 'mirror') {
                             cachedTransportSummary = 'mirror (未配置有效地址)';
+                            cachedTransportAt = Date.now();
                             return cachedTransportSummary;
                         }
                         if (state.updateChannel === 'proxy') {
                             cachedTransportSummary = 'proxy (未配置有效地址)';
+                            cachedTransportAt = Date.now();
                             return cachedTransportSummary;
                         }
                     }
@@ -317,13 +324,16 @@ function buildMainStateCenterCode({
         } catch (_e) {}
         if (state.updateChannel === 'mirror') {
             cachedTransportSummary = state.updateMirrorUrl ? ('mirror (' + state.updateMirrorUrl + ')') : 'mirror (未配置有效地址)';
+            cachedTransportAt = Date.now();
             return cachedTransportSummary;
         }
         if (state.updateChannel === 'proxy') {
             cachedTransportSummary = state.updateProxyUrl ? ('custom_proxy (' + state.updateProxyUrl + ')') : 'proxy (未配置有效地址)';
+            cachedTransportAt = Date.now();
             return cachedTransportSummary;
         }
         cachedTransportSummary = state.updateChannel === 'direct' ? 'direct (forced)' : 'direct';
+        cachedTransportAt = Date.now();
         return cachedTransportSummary;
     };
 
@@ -532,6 +542,7 @@ function buildMainStateCenterCode({
 
     const checkUpdate = async () => {
         try {
+            cachedTransportSummary = null;
             const updater = loadSelfUpdater();
             const res = await updater.checkUpdate({
                 repoRoot: state.repoRoot,
