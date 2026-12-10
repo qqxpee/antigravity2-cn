@@ -4,7 +4,7 @@
 
 **零依赖纯 Node.js 原生注入 · 客户端设置内 0 秒三语热切换 · 内置零依赖在线自更新 · 一键安装与无损还原**
 
-[![Version](https://img.shields.io/badge/Antigravity-v2.38.0%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Version](https://img.shields.io/badge/Antigravity-v2.39.0%2B-blue?style=flat-square)](https://antigravity.google/download)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速开始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
