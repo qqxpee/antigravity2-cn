@@ -291,9 +291,27 @@ function readBackupMeta(repoRoot = path.resolve(__dirname, '..')) {
     }
 }
 
+function resolveSyntaxCheckSpawn({
+    nodePath = null,
+    execPath = process.execPath,
+    isElectron = Boolean(process.versions && process.versions.electron),
+    baseEnv = process.env,
+    existsSync = fs.existsSync
+} = {}) {
+    const trimmed = typeof nodePath === 'string' ? nodePath.trim() : '';
+    if (trimmed && existsSync(trimmed)) {
+        return { cmd: trimmed, env: undefined };
+    }
+    if (isElectron) {
+        return { cmd: execPath, env: { ...baseEnv, ELECTRON_RUN_AS_NODE: '1' } };
+    }
+    return { cmd: execPath, env: undefined };
+}
+
 async function stageAndApplyUpdate({
     repoRoot = path.resolve(__dirname, '..'),
     installDir = null,
+    nodePath = null,
     env = undefined,
     manifestUrl = DEFAULT_MANIFEST_URL,
     bundleUrl = null,
@@ -488,12 +506,15 @@ async function stageAndApplyUpdate({
             }
         }
 
+        const checkSpawn = resolveSyntaxCheckSpawn({ nodePath });
+        const checkOpts = {
+            encoding: 'utf8',
+            windowsHide: true,
+            timeout: 10000,
+            ...(checkSpawn.env ? { env: checkSpawn.env } : {})
+        };
         for (const jsFile of jsToCheck) {
-            const syntax = spawnSyncFn(process.execPath, ['--check', jsFile.stagedPath], {
-                encoding: 'utf8',
-                windowsHide: true,
-                timeout: 10000
-            });
+            const syntax = spawnSyncFn(checkSpawn.cmd, ['--check', jsFile.stagedPath], checkOpts);
             if (!syntax || syntax.error || syntax.status !== 0) {
                 const detail = (syntax && (syntax.stderr || (syntax.error && syntax.error.message))) || '语法检查失败';
                 safeRmDir(stagingDir);
@@ -729,6 +750,7 @@ module.exports = {
     hasRollbackBackup,
     readBackupMeta,
     resolveTransportChain,
+    resolveSyntaxCheckSpawn,
     checkUpdate,
     stageAndApplyUpdate,
     rollbackUpdate,

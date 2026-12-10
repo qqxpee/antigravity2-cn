@@ -16,7 +16,8 @@ const {
     rollbackUpdate,
     hasRollbackBackup,
     validateBundleRelPath,
-    compareVersions
+    compareVersions,
+    resolveSyntaxCheckSpawn
 } = require('../scripts/self_update');
 const ensureLocalized = require('../scripts/ensure_localized');
 const { isTemporaryRepoDir } = require('../localization_engine');
@@ -338,4 +339,121 @@ test('compareVersions supports official SemVer + _NNN revision format (e.g. 2.38
     assert.equal(compareVersions('2.38.0_001', '2.38.0_002'), -1);
     assert.equal(compareVersions('2.38.0.1', '2.38.0'), 1);
     assert.equal(compareVersions('2.38.0-r002', '2.38.0-r001'), 1);
+});
+
+test('syntax check prefers valid nodePath and injects ELECTRON_RUN_AS_NODE=1 when falling back inside Electron', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-self-update-nodepath-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const fakeNode = path.join(tmpRoot, process.platform === 'win32' ? 'node.exe' : 'node');
+    fs.writeFileSync(fakeNode, '');
+    const missingNode = path.join(tmpRoot, 'missing-node');
+
+    // 1. 纯逻辑分支：有效 nodePath 优先，Electron 回退注入 ELECTRON_RUN_AS_NODE=1，非 Electron 保持原样
+    const preferNode = resolveSyntaxCheckSpawn({
+        nodePath: fakeNode,
+        execPath: 'C:\\Antigravity\\Antigravity.exe',
+        isElectron: true,
+        baseEnv: { EXISTING_KEY: 'keep' }
+    });
+    assert.equal(preferNode.cmd, fakeNode);
+    assert.equal(preferNode.env, undefined);
+
+    const electronFallback = resolveSyntaxCheckSpawn({
+        nodePath: missingNode,
+        execPath: 'C:\\Antigravity\\Antigravity.exe',
+        isElectron: true,
+        baseEnv: { EXISTING_KEY: 'keep' }
+    });
+    assert.equal(electronFallback.cmd, 'C:\\Antigravity\\Antigravity.exe');
+    assert.equal(electronFallback.env.ELECTRON_RUN_AS_NODE, '1');
+    assert.equal(electronFallback.env.EXISTING_KEY, 'keep');
+
+    const plainNode = resolveSyntaxCheckSpawn({
+        nodePath: null,
+        execPath: '/usr/bin/node',
+        isElectron: false,
+        baseEnv: { EXISTING_KEY: 'keep' }
+    });
+    assert.equal(plainNode.cmd, '/usr/bin/node');
+    assert.equal(plainNode.env, undefined);
+
+    // 2. 端到端 stageAndApplyUpdate：验证 --check 实际传参
+    const v1Repo = path.join(tmpRoot, 'repo_v1');
+    const v2Source = path.join(tmpRoot, 'repo_v2');
+    const outDir = path.join(tmpRoot, 'dist');
+    createFakeRepo(v1Repo, { version: '2.39.0_002', dictLabel: 'v2', batBytes: Buffer.from('echo 2\r\n') });
+    createFakeRepo(v2Source, { version: '2.39.0_003', dictLabel: 'v3', batBytes: Buffer.from('echo 3\r\n') });
+    const built = buildReleaseBundle({ repoRoot: v2Source, outDir });
+
+    const server = http.createServer((req, res) => {
+        if (req.url === '/manifest.json') {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(fs.readFileSync(built.manifestPath));
+            return;
+        }
+        if (req.url === '/runtime-bundle.json.gz') {
+            res.writeHead(200, { 'Content-Type': 'application/gzip' });
+            res.end(fs.readFileSync(built.bundlePath));
+            return;
+        }
+        res.writeHead(404);
+        res.end('not found');
+    });
+    const port = await listenServer(server);
+    t.after(() => closeServer(server));
+
+    const manifestUrl = `http://127.0.0.1:${port}/manifest.json`;
+    const transports = [{ kind: 'direct', label: 'direct' }];
+
+    // 2a. 传入有效 nodePath 时，所有 --check 调用必须使用该 nodePath
+    const callsWithNodePath = [];
+    const res1 = await stageAndApplyUpdate({
+        repoRoot: v1Repo,
+        nodePath: fakeNode,
+        manifestUrl,
+        transports,
+        spawnSyncFn: (cmd, args, opts) => {
+            callsWithNodePath.push({ cmd, args, opts });
+            return { status: 0, stdout: '', stderr: '' };
+        }
+    });
+    assert.equal(res1.ok, true, res1.error);
+    assert.ok(callsWithNodePath.length > 0);
+    for (const c of callsWithNodePath) {
+        assert.equal(c.cmd, fakeNode);
+        assert.equal(c.args[0], '--check');
+        assert.equal(c.opts.env, undefined);
+    }
+
+    // 2b. 模拟 Electron 主进程且未传 nodePath：回退到 process.execPath 并注入 ELECTRON_RUN_AS_NODE=1
+    const hadElectron = Object.prototype.hasOwnProperty.call(process.versions, 'electron');
+    const prevElectronDesc = Object.getOwnPropertyDescriptor(process.versions, 'electron');
+    Object.defineProperty(process.versions, 'electron', { value: '35.0.0', configurable: true, enumerable: true });
+    t.after(() => {
+        if (hadElectron && prevElectronDesc) {
+            Object.defineProperty(process.versions, 'electron', prevElectronDesc);
+        } else {
+            delete process.versions.electron;
+        }
+    });
+
+    const callsInElectron = [];
+    const res2 = await stageAndApplyUpdate({
+        repoRoot: v1Repo,
+        manifestUrl,
+        transports,
+        force: true,
+        spawnSyncFn: (cmd, args, opts) => {
+            callsInElectron.push({ cmd, args, opts });
+            return { status: 0, stdout: '', stderr: '' };
+        }
+    });
+    assert.equal(res2.ok, true, res2.error);
+    assert.ok(callsInElectron.length > 0);
+    for (const c of callsInElectron) {
+        assert.equal(c.cmd, process.execPath);
+        assert.equal(c.args[0], '--check');
+        assert.equal(c.opts.env && c.opts.env.ELECTRON_RUN_AS_NODE, '1');
+    }
 });

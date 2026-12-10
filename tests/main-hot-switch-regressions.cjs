@@ -377,3 +377,39 @@ test('patchMenuJs, patchTrayJs, patchUpdaterJs, patchLoadingOverlayJs, and patch
     assert.doesNotThrow(() => new vm.Script(patchLoadingOverlayJs('const html = `<div class="text">Loading Antigravity</div>`;', false), { filename: 'dist/loadingOverlay.js' }));
     assert.doesNotThrow(() => new vm.Script(patchUtilsJs("hubContents.on('will-navigate', guardExternalNavigation);", '/*S*/', '/*E*/'), { filename: 'dist/utils.js' }));
 });
+
+test('ag-cn:stage-update forwards state.nodePath to scripts/self_update.js stageAndApplyUpdate', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-main-stage-node-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const installDir = path.join(tmpRoot, 'Antigravity');
+    const repoRoot = path.join(tmpRoot, 'fake-repo');
+    const prefsPath = path.join(tmpRoot, 'prefs', 'localization-prefs.json');
+    fs.mkdirSync(installDir, { recursive: true });
+    fs.mkdirSync(path.join(repoRoot, 'scripts'), { recursive: true });
+
+    const captureFile = path.join(tmpRoot, 'captured.json');
+    fs.writeFileSync(
+        path.join(repoRoot, 'scripts', 'self_update.js'),
+        `const fs = require('fs');
+module.exports = {
+    async stageAndApplyUpdate(opts) {
+        fs.writeFileSync(${JSON.stringify(captureFile)}, JSON.stringify({ nodePath: opts.nodePath, repoRoot: opts.repoRoot }));
+        return { ok: true, updated: true, alreadyLatest: false, version: '2.39.0_004', transport: 'direct' };
+    }
+};
+`,
+        'utf8'
+    );
+
+    const mock = createMockElectron();
+    bootMainStateInSandbox({ prefsPath, installDir, repoRoot, mockElectron: mock.electron });
+
+    const stageHandler = mock.handlers.get('ag-cn:stage-update');
+    const res = await stageHandler();
+    assert.equal(res.ok, true);
+    assert.equal(res.version, '2.39.0_004');
+    const captured = JSON.parse(fs.readFileSync(captureFile, 'utf8'));
+    assert.equal(captured.nodePath, process.execPath);
+    assert.equal(captured.repoRoot, repoRoot);
+});

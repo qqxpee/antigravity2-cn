@@ -568,6 +568,7 @@ function buildMainStateCenterCode({
             const res = await updater.stageAndApplyUpdate({
                 repoRoot: state.repoRoot,
                 installDir,
+                nodePath: state.nodePath,
                 updateChannel: state.updateChannel,
                 updateMirrorUrl: state.updateMirrorUrl,
                 updateProxyUrl: state.updateProxyUrl
