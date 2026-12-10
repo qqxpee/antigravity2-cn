@@ -4252,5 +4252,10 @@
   "You don't have access to this link, so its title couldn't be added.": "您沒有此連結的存取權限，因此無法新增標題。",
   "Your connection expired. Enter your server URL to reconnect.": "您的連線已過期。請輸入伺服器 URL 以重新連線。",
   "Microphone access for this SSH host was denied. Quit and reopen the app to be asked again.": "此 SSH 主機的麥克風存取權限已被拒絕。請結束並重新開啟應用程式以再次詢問。",
-  "Connect an account so the agent can run automations while you're offline.": "連結帳戶，以便代理在您離線時執行自動化。"
+  "Connect an account so the agent can run automations while you're offline.": "連結帳戶，以便代理在您離線時執行自動化。",
+  "Pin Project": "釘選專案",
+  "Pin Workspace": "釘選工作區",
+  "Unpin Workspace": "取消釘選工作區",
+  "Archive Project": "封存專案",
+  "Delete Workspace": "刪除工作區"
 }
