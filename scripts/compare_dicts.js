@@ -7,7 +7,8 @@ const dictsTwDir = path.join(__dirname, '../dicts_tw');
 // Strict Simplified-only characters that should never appear in Traditional Chinese (dicts_tw)
 const STRICT_SC_CHARS_REGEX = /[们这来个时后会里为么没现让着给从还进种开实长见问间样动体机设浏账终资访对划专码并请与库发图级联议点线网链户显关选编辑删复贴换缩书签记录数调页栏项状态错确择寻检视载执将组储虚词阅围离频计认产单条仓价协约织缝触凭诊无据]/;
 
-// Forbidden mainland / non-standard terminology & HK variants in Traditional Chinese (dicts_tw) per AGENTS.md
+// Forbidden mainland / non-standard terminology & HK variants in Traditional Chinese (dicts_tw)
+// Aligned with Jserv's IT Vocabulary Guide + Apple / Google / Microsoft / VS Code zh-TW conventions
 const FORBIDDEN_TC_TERMS = [
     '智能體', '代碼', '文檔', '賬號', '賬戶', '帳號', '應用程序', '自定義', '默認', '剪貼板',
     '設置', '窗口', '插件', '快捷鍵', '控制台', '拆分', '檔案資源管理器', '訪達',
@@ -21,7 +22,19 @@ const FORBIDDEN_TC_TERMS = [
     '桌面端', '移動端', '倉庫', '置頂', '歸檔', '流式', '導航', '共享', '站點', '排查',
     '選項卡', '交付件', '小部件', '內聯', '枚舉', '提示框', '主目錄', '全域性',
     '產物', '身份', '訪問', '獲取', '保存', '列表', '批准', '審批', '替換', '雙擊',
-    '單擊', '拉取請求', '當前', '“', '”', '‘', '’'
+    '單擊', '拉取請求', '當前', '“', '”', '‘', '’',
+    '定時任務', '定時器', '並行', '完全完成', '發佈',
+    '數據', '服務器', '客戶端', '內存', '軟件', '硬件', '鼠標', '網絡',
+    '打印', '兼容', '克隆', '字節', '元數據', '憑據', '密鑰', '證書',
+    '光標', '回車', '支持', '質量', '正則表達式', '佔位符', '通配符',
+    '線程', '異步', '報錯', '調試', '簡歷', '博客', '在線', '緩存',
+    '計算機', '缺省', '字節碼', '激光', '分辨率', '句柄', '指針', '類庫',
+    '的時候', '賦能', '抓手', '閉環', '底層邏輯', '頂層設計', '降本增效',
+    '組合拳', '賽道', '認知躍遷', '能力沉澱', '拉通', '全鏈路', '進度條',
+    '復選框', '單選框', '滑塊', '下拉框', '彈出框', '自動補全', '加粗',
+    '下劃線', '刪除線', '縮進', '截屏', '錄屏',
+    '工作空間', '查看', '內核', '助力', '異常退出',
+    '渲染', '哈希', '遍歷', '鏈表', '套接字', '疊代', '命令行', '硅'
 ];
 
 const FORBIDDEN_TC_REGEXES = [
@@ -31,7 +44,13 @@ const FORBIDDEN_TC_REGEXES = [
     [/時間戳(?!記)/, '時間戳 (should be 時間戳記)'],
     [/(?<!版面)配置/, '配置 (should be 設定)'],
     [/(?<!圓)餅圖/, '餅圖 (should be 圓餅圖)'],
-    [/(?<!最)高級(?!別)/, '高級 (should be 進階)']
+    [/(?<!最)高級(?!別)/, '高級 (should be 進階)'],
+    [/(?<!連)字號/, '字號 (should be 字級)'],
+    [/全屏(?!障)/, '全屏 (should be 全螢幕)'],
+    [/並發(?!布|佈)/, '並發 (should be 同時／並行)'],
+    [/(?<!已)更改/, '更改 (should be 變更)'],
+    [/進行(?:分析|修改|優化|配置|管理|分享|登入|建構|操作)/, '進行... (avoid light-verb wrapper; use direct verb)'],
+    [/[。，！？：；][^\S\r\n]+[\u4e00-\u9fff]/, 'Full-width punctuation must not be followed by space before CJK']
 ];
 
 function normalizeText(text) {
