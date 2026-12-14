@@ -272,3 +272,95 @@ test('v2.39.0 Settings Search, sidebar team agents, Git push counts, split-JSX c
         }
     }
 });
+
+test('v2.40.0 project invitations, rewind steps, model selector, quota, and watch-live translate cleanly in SC and TC', async t => {
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!DOCTYPE html><html><body>
+            <div data-testid="project-invite-row-a1">
+                <div>
+                    <span id="inv-name">Alpha</span>
+                    <span id="inv-admin">Admin</span>
+                    <span id="inv-member">Member</span>
+                </div>
+                <span id="inv-by">Invited by @<!-- -->alice</span>
+                <button id="inv-decline" aria-label="Decline invitation to Alpha">Declining\u2026</button>
+                <button id="inv-accept" aria-label="Accept invitation to Alpha">Joining\u2026</button>
+            </div>
+            <div data-testid="rewind-request-step">
+                <span id="rw-label">Rewind</span>
+                <span id="rw-before">Rewind to before</span>
+                <span id="rw-quote">fix auth bug</span>
+            </div>
+            <div id="rw-dyn">Rewind to before fix auth bug</div>
+            <button id="mode-back" aria-label="Back to modes, choose model for Planning">Choose model</button>
+            <div id="choose-for">Choose model for Coding</div>
+            <div id="models-for">Models for Coding</div>
+            <button id="watch-live" aria-label="Starting Browser, Watch live"><span id="watch-badge">Watch live</span></button>
+            <div id="quota-model">Your quota for Gemini 4 has been reached.</div>
+            <div id="quota-reset">Your quota for Gemini 4 resets at 5:00 PM.</div>
+            <div id="side-q">Ask a side question</div>
+            <div id="mute-tab">Mute Tab</div>
+            <div id="sinch-desc">Antigravity CLI plugin for Sinch: Conversation API (SMS, RCS, WhatsApp), Voice, Verification, Fax, Numbers, 10DLC, Email (Mailgun, Mailjet), and more</div>
+            <div id="iso-admin">Admin</div>
+            <div id="iso-rewind">Rewind</div>
+        </body></html>`);
+        t.after(() => dom.window.close());
+
+        const win = dom.window;
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 20 && doc.getElementById('side-q').textContent === 'Ask a side question'; i++) {
+            await settle();
+        }
+
+        if (!traditional) {
+            assert.equal(doc.getElementById('inv-admin').textContent, '管理员');
+            assert.equal(doc.getElementById('inv-member').textContent, '成员');
+            assert.equal(doc.getElementById('inv-by').textContent, '邀请人：@alice');
+            assert.equal(doc.getElementById('inv-decline').getAttribute('aria-label'), '拒绝加入 Alpha 的邀请');
+            assert.equal(doc.getElementById('inv-decline').textContent, '正在拒绝…');
+            assert.equal(doc.getElementById('inv-accept').getAttribute('aria-label'), '接受加入 Alpha 的邀请');
+            assert.equal(doc.getElementById('inv-accept').textContent, '正在加入…');
+            assert.equal(doc.getElementById('rw-label').textContent, '回退');
+            assert.equal(doc.getElementById('rw-before').textContent, '回退至此之前');
+            assert.equal(doc.getElementById('rw-dyn').textContent, '回退至此之前：fix auth bug');
+            assert.equal(doc.getElementById('mode-back').getAttribute('aria-label'), '返回模式选择，为 Planning 选择模型');
+            assert.equal(doc.getElementById('mode-back').textContent, '选择模型');
+            assert.equal(doc.getElementById('choose-for').textContent, '为 Coding 选择模型');
+            assert.equal(doc.getElementById('models-for').textContent, 'Coding 可用模型');
+            assert.equal(doc.getElementById('watch-live').getAttribute('aria-label'), '正在启动 Browser，实时观看');
+            assert.equal(doc.getElementById('watch-badge').textContent, '实时观看');
+            assert.equal(doc.getElementById('quota-model').textContent, '您的 Gemini 4 配额已用完。');
+            assert.equal(doc.getElementById('quota-reset').textContent, '您的 Gemini 4 配额将于 5:00 PM 重置。');
+            assert.equal(doc.getElementById('side-q').textContent, '提出侧边问题');
+            assert.equal(doc.getElementById('mute-tab').textContent, '静音标签页');
+            assert.ok(doc.getElementById('sinch-desc').textContent.includes('Sinch 的 Antigravity CLI 插件'));
+            assert.equal(doc.getElementById('iso-admin').textContent, 'Admin');
+            assert.equal(doc.getElementById('iso-rewind').textContent, 'Rewind');
+        } else {
+            assert.equal(doc.getElementById('inv-admin').textContent, '管理員');
+            assert.equal(doc.getElementById('inv-member').textContent, '成員');
+            assert.equal(doc.getElementById('inv-by').textContent, '邀請人：@alice');
+            assert.equal(doc.getElementById('inv-decline').getAttribute('aria-label'), '拒絕加入 Alpha 的邀請');
+            assert.equal(doc.getElementById('inv-decline').textContent, '正在拒絕…');
+            assert.equal(doc.getElementById('inv-accept').getAttribute('aria-label'), '接受加入 Alpha 的邀請');
+            assert.equal(doc.getElementById('inv-accept').textContent, '正在加入…');
+            assert.equal(doc.getElementById('rw-label').textContent, '回退');
+            assert.equal(doc.getElementById('rw-before').textContent, '回退至此之前');
+            assert.equal(doc.getElementById('rw-dyn').textContent, '回退至此之前：fix auth bug');
+            assert.equal(doc.getElementById('mode-back').getAttribute('aria-label'), '返回模式選取，為 Planning 選取模型');
+            assert.equal(doc.getElementById('mode-back').textContent, '選取模型');
+            assert.equal(doc.getElementById('choose-for').textContent, '為 Coding 選取模型');
+            assert.equal(doc.getElementById('models-for').textContent, 'Coding 可用模型');
+            assert.equal(doc.getElementById('watch-live').getAttribute('aria-label'), '正在啟動 Browser，即時觀看');
+            assert.equal(doc.getElementById('watch-badge').textContent, '即時觀看');
+            assert.equal(doc.getElementById('quota-model').textContent, '您的 Gemini 4 配額已用盡。');
+            assert.equal(doc.getElementById('quota-reset').textContent, '您的 Gemini 4 配額將於 5:00 PM 重設。');
+            assert.equal(doc.getElementById('side-q').textContent, '提出側邊問題');
+            assert.equal(doc.getElementById('mute-tab').textContent, '靜音分頁');
+            assert.ok(doc.getElementById('sinch-desc').textContent.includes('Sinch 的 Antigravity CLI 外掛程式'));
+            assert.equal(doc.getElementById('iso-admin').textContent, 'Admin');
+            assert.equal(doc.getElementById('iso-rewind').textContent, 'Rewind');
+        }
+    }
+});

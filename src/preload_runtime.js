@@ -2413,6 +2413,30 @@
         [/^Web search prioritized results from\s+(.+?)\.\s*The LLM decided that this would yield the best results\.\s*If this is not desired,\s*you can simply tell the agent to search without a domain filter\.$/i, (m, domain) => USE_TW ? ('網頁搜尋已優先顯示來自 ' + domain + ' 的結果。大語言模型判斷這樣能獲得最佳效果；若不需要，只要告訴代理不要套用網域篩選條件即可。') : ('网页搜索已优先展示来自 ' + domain + ' 的结果。大语言模型判断这样能获得最佳效果；如果不希望如此，直接让智能体不使用域名筛选进行搜索即可。')],
         [/^Successfully imported project:\s*(.+?)\s+from AI Studio$/i, (m, name) => (USE_TW ? '已成功從 AI Studio 匯入專案：' : '已成功从 AI Studio 导入项目：') + name],
         [/^Finish signing in to\s+(.+?)\s+in your browser\.?$/i, (m, name) => (USE_TW ? '請在瀏覽器中完成登入 ' : '请在浏览器中完成登录 ') + name + '。'],
+        // v2.40.0 动态交互模板（项目邀请、模型选择、对话回退、单模型配额与实时观战）
+        [/^Accept invitation to\s+(.+)$/i, (m, name) => USE_TW ? ('接受加入 ' + name + ' 的邀請') : ('接受加入 ' + name + ' 的邀请')],
+        [/^Decline invitation to\s+(.+)$/i, (m, name) => USE_TW ? ('拒絕加入 ' + name + ' 的邀請') : ('拒绝加入 ' + name + ' 的邀请')],
+        [/^Invited by\s+@(\S+)$/i, (m, user) => (USE_TW ? '邀請人：@' : '邀请人：@') + user],
+        [/^Back to modes,\s*choose model for\s+(.+)$/i, (m, mode) => USE_TW ? ('返回模式選取，為 ' + mode + ' 選取模型') : ('返回模式选择，为 ' + mode + ' 选择模型')],
+        [/^Choose model for\s+(.+)$/i, (m, mode) => USE_TW ? ('為 ' + mode + ' 選取模型') : ('为 ' + mode + ' 选择模型')],
+        [/^Models for\s+(.+)$/i, (m, mode) => mode + ' 可用模型'],
+        [/^Change\s+(.+?)\s+model,\s*currently\s+(.+?)(?:\.\s*(.+))?$/i, (m, mode, cur, extra) => {
+            const extraZh = extra ? ('。' + (lookupDict(extra) || extra)) : '';
+            return USE_TW ? ('變更 ' + mode + ' 模型，目前為 ' + cur + extraZh) : ('更改 ' + mode + ' 模型，当前为 ' + cur + extraZh);
+        }],
+        [/^Rewind to before\s+(.+)$/i, (m, msg) => '回退至此之前：' + msg],
+        [/^Your quota for\s+(.+?)\s+has been reached\.?$/i, (m, model) => {
+            const mZh = /^this model$/i.test(model.trim()) ? '此模型' : model.trim();
+            return USE_TW ? ('您的 ' + mZh + ' 配額已用盡。') : ('您的 ' + mZh + ' 配额已用完。');
+        }],
+        [/^Your quota for\s+(.+?)\s+resets\s+(?:at|on)\s+(.+?)\.?$/i, (m, model, when) => {
+            const mZh = /^this model$/i.test(model.trim()) ? '此模型' : model.trim();
+            return USE_TW ? ('您的 ' + mZh + ' 配額將於 ' + when + ' 重設。') : ('您的 ' + mZh + ' 配额将于 ' + when + ' 重置。');
+        }],
+        [/^(Starting|Started)\s+(.+?),\s*Watch live$/i, (m, st, name) => {
+            const verb = /^Starting$/i.test(st) ? (USE_TW ? '正在啟動 ' : '正在启动 ') : (USE_TW ? '已啟動 ' : '已启动 ');
+            return verb + name + (USE_TW ? '，即時觀看' : '，实时观看');
+        }],
 
         [/^(Running|Ran|Searching|Searched|Analyzing|Analyzed|Reading|Editing|Edited|Writing|Wrote|Creating|Created|Deleting|Deleted|Viewing|Listing|Listed|Checking|Checked|Calling|Called|Invoking|Invoked|Executing|Executed|Fetching|Fetched|Updating|Updated|Waiting for)\s+(.+)$/, (m, verb, rest) => {
             const restTrim = rest.trim();
@@ -3268,6 +3292,21 @@
         }
         if ((valNorm === 'Private' || valNorm === 'Shared') && (p.closest?.('button, [role="menuitem"], [role="switch"]') || /Everyone in this project sees this|Only you see this/i.test(p.parentElement ? getParentText(p.parentElement) : ''))) {
             return valNorm === 'Private' ? (USE_TW ? '私人' : '私密') : (USE_TW ? '共用' : '共享');
+        }
+        // v2.40.0 分段 JSX 与上下文限定词（项目邀请弹窗角色/邀请人、对话回退步骤）
+        if (p.closest?.('[data-testid^="project-invite-row-"]')) {
+            if (valNorm === 'Admin') return USE_TW ? '管理員' : '管理员';
+            if (valNorm === 'Member') return USE_TW ? '成員' : '成员';
+            if (valNorm === 'Invited by @') return USE_TW ? '邀請人：@' : '邀请人：@';
+            if (valNorm === 'Declining\u2026' || valNorm === 'Declining...') return USE_TW ? '正在拒絕…' : '正在拒绝…';
+            if (valNorm === 'Joining\u2026' || valNorm === 'Joining...') return USE_TW ? '正在加入…' : '正在加入…';
+        }
+        if (valNorm === 'Invited by @' && /^Invited by @\S+/i.test(pText.trim())) {
+            return USE_TW ? '邀請人：@' : '邀请人：@';
+        }
+        if (p.closest?.('[data-testid="rewind-request-step"]')) {
+            if (valNorm === 'Rewind') return '回退';
+            if (valNorm === 'Rewind to before') return '回退至此之前';
         }
         return null;
     }

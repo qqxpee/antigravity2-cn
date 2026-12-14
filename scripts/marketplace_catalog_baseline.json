@@ -644,8 +644,8 @@
     "marketplace": "antigravity-plugins-partners",
     "name": "mumo",
     "displayName": "mumo",
-    "version": "0.9.1",
-    "description": "Bring Claude, GPT, Muse, Kimi & more into Antigravity. Run a multi-model panel with cross-model reactions, or ask one model for a second opinion."
+    "version": "0.11.1-agy.998c85f1",
+    "description": "Bring Claude, GPT, Kimi & more into Antigravity. Run a multi-model panel with cross-model reactions, or ask one model for a second opinion. US & Canada only."
   },
   {
     "id": "antigravity-plugins-partners/n8n-skills",
@@ -798,6 +798,14 @@
     "displayName": "Sentry",
     "version": "1.4.6",
     "description": "Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects."
+  },
+  {
+    "id": "antigravity-plugins-partners/sinch",
+    "marketplace": "antigravity-plugins-partners",
+    "name": "sinch",
+    "displayName": "Sinch",
+    "version": "0.5.14",
+    "description": "Antigravity CLI plugin for Sinch: Conversation API (SMS, RCS, WhatsApp), Voice, Verification, Fax, Numbers, 10DLC, Email (Mailgun, Mailjet), and more"
   },
   {
     "id": "antigravity-plugins-partners/smarter-drafter",

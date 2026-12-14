@@ -421,5 +421,7 @@
   "Draft client-ready legal documents through natural conversation. Every document is generated deterministically from your firm's approved precedents in Smarter Drafter.": "透過自然對話起草可交付客戶的法律文書。每份文書均根據貴所在 Smarter Drafter 中審定核准的範本確定性產生。",
   "Ask questions across your contracts and get answers quoted from the clause text, find provisions, and redline documents in your Syntheia workspace.": "跨合約提問並取得直接引用條款原文的回答，在您的 Syntheia 工作區中尋找條款並修訂審閱文件。",
   "Reliable Polish, Lithuanian and EU legal sources – legal acts and court rulings, including ECJ rulings, plus ECHR case law. Every result has a link your agent can cite.": "可靠的波蘭、立陶宛及歐盟法律淵源 — 涵蓋法令與法院裁決（含歐洲法院 ECJ 裁決）以及歐洲人權法院 (ECHR) 判例法。每筆結果均提供可供代理引用的連結。",
-  "Build and manage Whenever workflow automations from Antigravity: write and save workflows, turn them on, and read the results of past runs.": "在 Antigravity 中建置與管理 Whenever 工作流程自動化：編寫並儲存工作流程、啟用自動化，以及檢視歷史執行結果。"
+  "Build and manage Whenever workflow automations from Antigravity: write and save workflows, turn them on, and read the results of past runs.": "在 Antigravity 中建置與管理 Whenever 工作流程自動化：編寫並儲存工作流程、啟用自動化，以及檢視歷史執行結果。",
+  "Bring Claude, GPT, Kimi & more into Antigravity. Run a multi-model panel with cross-model reactions, or ask one model for a second opinion. US & Canada only.": "將 Claude、GPT、Kimi 等模型帶入 Antigravity，可執行多模型討論與跨模型評議，或向另一個模型徵詢第二意見。僅限美國與加拿大地區。",
+  "Antigravity CLI plugin for Sinch: Conversation API (SMS, RCS, WhatsApp), Voice, Verification, Fax, Numbers, 10DLC, Email (Mailgun, Mailjet), and more": "Sinch 的 Antigravity CLI 外掛程式：涵蓋對話 API（SMS、RCS、WhatsApp）、語音、驗證、傳真、號碼、10DLC、電子郵件（Mailgun、Mailjet）等功能"
 }
