@@ -78,7 +78,7 @@ test('icon fallbacks clean up after the icon class is removed and keep accessibl
 
     const icon = add('<span class="google-symbols">comment</span>');
     const buttons = add('<button><span class="google-symbols">comment</span></button><button><span class="google-symbols" aria-hidden="true">comment</span></button>');
-    const labels = add('<button aria-label="Label for Foo">a</button><button aria-label="Open the Swarm UI">b</button><button aria-label="Open Settings">c</button>');
+    const labels = add('<button aria-label="Label for Foo">a</button><button aria-label="Open the Debug Drawer">b</button><button aria-label="Open Settings">c</button>');
     const ellipsis = add('<span>Show 3 more results…</span><button title="Show 3 more…">x</button>');
     await pause();
 
@@ -99,9 +99,9 @@ test('icon fallbacks clean up after the icon class is removed and keep accessibl
     assert.equal(hidden.hasAttribute('aria-label'), false);
 
     // 属性：既有规则照常生效；代入的片段是完整英文词组时保留原文，不拼成中英夹杂
-    const [labelFor, swarm, open] = labels.querySelectorAll('button');
+    const [labelFor, debugDrawer, open] = labels.querySelectorAll('button');
     assert.equal(labelFor.getAttribute('aria-label'), 'Foo 的標籤');
-    assert.equal(swarm.getAttribute('aria-label'), 'Open the Swarm UI');
+    assert.equal(debugDrawer.getAttribute('aria-label'), 'Open the Debug Drawer');
     assert.equal(open.getAttribute('aria-label'), '開啟設定');
 
     // 原文用单一字符的「…」时，译文也用「…」

@@ -364,3 +364,102 @@ test('v2.40.0 project invitations, rewind steps, model selector, quota, and watc
         }
     }
 });
+
+test('context usage panel, cross-origin iframe errors, ICU counts, and marketplace/UI additions translate in SC and TC', async (t) => {
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!doctype html><html><body>
+            <div data-testid="context-usage-panel">
+                <div id="ctx-title">Context Window</div>
+                <span id="ctx-pct">42% used</span>
+                <span id="ctx-tokens">12.4k of 128k tokens</span>
+                <span id="ctx-inst">Instructions and tools</span>
+                <span id="ctx-conv">Conversation</span>
+                <span id="ctx-free">Free</span>
+            </div>
+            <div id="iframe-err1">UNSUPPORTED_IN_CROSS_ORIGIN_FRAME: Cross-site subframe (f2) is redacted and raw input cannot be delivered there. Act on it through page.frameLocator('iframe'), which reveals it.</div>
+            <div id="iframe-err2">UNSUPPORTED_IN_CROSS_ORIGIN_FRAME: Raw click at (120, 240) lands in a cross-origin frame and cannot be delivered there. Act on its elements through refs instead, for example page.locator('ref=e12')</div>
+            <div id="icu-items">5 items</div>
+            <div id="icu-selected">3 items selected</div>
+            <div id="icu-tools-on">4 tools enabled</div>
+            <div id="icu-tools-off">1 tool excluded</div>
+            <div id="icu-rem">Show 10 more (25 remaining)</div>
+            <div id="icu-stop">Stop 2 selected</div>
+            <div id="icu-queue">Moved queued message to position 2 of 4</div>
+            <div id="dyn-credits">Available AI credits: 500</div>
+            <div id="dyn-agent">Agent: Gemini Flash. Change it in the model menu.</div>
+            <div id="dyn-allow-plugin">Allow the Firecrawl plugin to read web pages?</div>
+            <div id="dyn-del-ws">Are you sure you want to delete the workspace feature-x?</div>
+            <div id="dyn-del-hook">Are you sure you want to delete the hook "pre-commit"?</div>
+            <div id="dyn-added">Added "Obsidian". Please continue.</div>
+            <div id="dyn-adding">Adding... Firecrawl</div>
+            <div id="dyn-back">Back to Obsidian</div>
+            <div id="stat-back">Back to Customizations</div>
+            <div id="stat-hooks">Hooks run local commands automatically during agent lifecycle events with access to conversation context.</div>
+            <div id="stat-ws-agent">Workspace Agent</div>
+            <div id="stat-payg">Pay-as-you-go enabled.</div>
+            <div id="mp-cad">3D mechanical &amp; electrical CAD, PCB layout, FEA, CFD, thermal, and circuit simulation with an interactive 3D STEP/STL/GLB viewer. Build parametric parts and assemblies, run real physics solvers, and automate DFM checks.</div>
+            <div id="mp-gcloud">Build, deploy, and manage Google Cloud with gcloud CLI safety, IAM/ADC authentication, project onboarding, and grounded docs. Includes Developer Knowledge MCP and on-demand skills for Cloud Run, GKE, BigQuery, Gemini platform, and more.</div>
+        </body></html>`);
+        t.after(() => dom.window.close());
+
+        const win = dom.window;
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 20 && doc.getElementById('ctx-free').textContent === 'Free'; i++) {
+            await settle();
+        }
+
+        assert.equal(doc.getElementById('ctx-pct').textContent, '已用 42%');
+        assert.equal(doc.getElementById('ctx-tokens').textContent, '已用 12.4k / 共 128k Token');
+        assert.equal(doc.getElementById('ctx-free').textContent, '可用');
+        assert.equal(doc.getElementById('dyn-back').textContent, '返回 Obsidian');
+
+        if (!traditional) {
+            assert.ok(doc.getElementById('iframe-err1').textContent.includes('不支持跨源框架：跨站子框架（f2）'));
+            assert.ok(doc.getElementById('iframe-err2').textContent.includes('不支持跨源框架：位于（120, 240）的原始 click'));
+            assert.equal(doc.getElementById('icu-items').textContent, '5 项');
+            assert.equal(doc.getElementById('icu-selected').textContent, '已选择 3 项');
+            assert.equal(doc.getElementById('icu-tools-on').textContent, '4 个工具已启用');
+            assert.equal(doc.getElementById('icu-tools-off').textContent, '1 个工具已排除');
+            assert.equal(doc.getElementById('icu-rem').textContent, '再显示 10 项（还剩 25 项）');
+            assert.equal(doc.getElementById('icu-stop').textContent, '停止所选的 2 项');
+            assert.equal(doc.getElementById('icu-queue').textContent, '已将排队消息移至第 2 / 4 位');
+            assert.equal(doc.getElementById('dyn-credits').textContent, '可用 AI 额度：500');
+            assert.equal(doc.getElementById('dyn-agent').textContent, '智能体：Gemini Flash。请在模型菜单中更改。');
+            assert.equal(doc.getElementById('dyn-allow-plugin').textContent, '要允许 Firecrawl 插件 read web pages 吗？');
+            assert.equal(doc.getElementById('dyn-del-ws').textContent, '您确定要删除工作区 feature-x 吗？');
+            assert.equal(doc.getElementById('dyn-del-hook').textContent, '确定要删除 Hook“pre-commit”吗？');
+            assert.equal(doc.getElementById('dyn-added').textContent, '已添加“Obsidian”，请继续。');
+            assert.equal(doc.getElementById('dyn-adding').textContent, '正在添加 Firecrawl');
+            assert.equal(doc.getElementById('stat-back').textContent, '返回自定义');
+            assert.ok(doc.getElementById('stat-hooks').textContent.includes('Hook 会在智能体生命周期事件期间自动运行本地命令'));
+            assert.equal(doc.getElementById('stat-ws-agent').textContent, '工作区智能体');
+            assert.equal(doc.getElementById('stat-payg').textContent, '已启用按量付费。');
+            assert.ok(doc.getElementById('mp-cad').textContent.includes('面向 3D 机电 CAD'));
+            assert.ok(doc.getElementById('mp-gcloud').textContent.includes('借助 gcloud CLI 安全防护'));
+        } else {
+            assert.ok(doc.getElementById('iframe-err1').textContent.includes('不支援跨來源影格：跨網站子影格（f2）'));
+            assert.ok(doc.getElementById('iframe-err2').textContent.includes('不支援跨來源影格：位於（120, 240）的原始 click'));
+            assert.equal(doc.getElementById('icu-items').textContent, '5 個項目');
+            assert.equal(doc.getElementById('icu-selected').textContent, '已選取 3 個項目');
+            assert.equal(doc.getElementById('icu-tools-on').textContent, '4 個工具已啟用');
+            assert.equal(doc.getElementById('icu-tools-off').textContent, '1 個工具已排除');
+            assert.equal(doc.getElementById('icu-rem').textContent, '再顯示 10 項（尚餘 25 項）');
+            assert.equal(doc.getElementById('icu-stop').textContent, '停止所選的 2 項');
+            assert.equal(doc.getElementById('icu-queue').textContent, '已將佇列訊息移至第 2 / 4 位');
+            assert.equal(doc.getElementById('dyn-credits').textContent, '可用 AI 點數：500');
+            assert.equal(doc.getElementById('dyn-agent').textContent, '代理：Gemini Flash。請在模型選單中變更。');
+            assert.equal(doc.getElementById('dyn-allow-plugin').textContent, '要允許 Firecrawl 外掛程式 read web pages 嗎？');
+            assert.equal(doc.getElementById('dyn-del-ws').textContent, '您確定要刪除工作區 feature-x 嗎？');
+            assert.equal(doc.getElementById('dyn-del-hook').textContent, '確定要刪除 Hook「pre-commit」嗎？');
+            assert.equal(doc.getElementById('dyn-added').textContent, '已新增「Obsidian」，請繼續。');
+            assert.equal(doc.getElementById('dyn-adding').textContent, '正在新增 Firecrawl');
+            assert.equal(doc.getElementById('stat-back').textContent, '返回自訂');
+            assert.ok(doc.getElementById('stat-hooks').textContent.includes('Hook 會在代理生命週期事件期間自動執行本機指令'));
+            assert.equal(doc.getElementById('stat-ws-agent').textContent, '工作區代理');
+            assert.equal(doc.getElementById('stat-payg').textContent, '已啟用隨用隨付。');
+            assert.ok(doc.getElementById('mp-cad').textContent.includes('支援 3D 機電 CAD'));
+            assert.ok(doc.getElementById('mp-gcloud').textContent.includes('透過 gcloud CLI 安全防護'));
+        }
+    }
+});

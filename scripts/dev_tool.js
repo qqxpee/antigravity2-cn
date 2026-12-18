@@ -395,7 +395,8 @@ function isNaturalUiString(s) {
     if (!s || typeof s !== 'string') return false;
     const t = s.trim();
     if (t.length < 2 || t.length > 600) return false;
-    if (!/^[A-Z0-9\[]/.test(t)) return false;
+    const withoutLeadingPlaceholders = t.replace(/^(?:\{\d+\}\s*)+/, '');
+    if (!/^[A-Z0-9\[]/.test(withoutLeadingPlaceholders)) return false;
     if (!/[a-zA-Z]{2,}/.test(t)) return false;
     if (/^M[\s\d.-]/.test(t)) return false;
     if (/^(https?:|file:|mailto:|data:|chrome:|antigravity:|vscode:|ws:|wss:|go\/|b\/)/i.test(t)) return false;
@@ -546,6 +547,37 @@ function extractUiStringsFromBundle(js) {
     return extracted;
 }
 
+function extractUiStringsFromI18nCatalog(catalog, extracted = new Map()) {
+    if (!catalog || typeof catalog !== 'object' || Array.isArray(catalog)) {
+        return extracted;
+    }
+    for (const entry of Object.values(catalog)) {
+        const raw = entry && typeof entry.message === 'string' ? entry.message : '';
+        if (!raw) continue;
+        // 跳过 ICU 复数/选择语法模板，避免将源码条件表达式写入词条基线
+        if (/^\{\s*[A-Z0-9_]+\s*,\s*(?:plural|select|selectordinal)\s*,/i.test(raw)) continue;
+
+        let hasPlaceholder = false;
+        let s = raw.replace(/\$(?:START|END)_[A-Z0-9_]+\$/g, () => {
+            hasPlaceholder = true;
+            return '';
+        });
+        let slot = 0;
+        const seenVars = new Map();
+        s = s.replace(/\$([A-Z0-9_]+)\$/g, (_m, name) => {
+            hasPlaceholder = true;
+            if (!seenVars.has(name)) seenVars.set(name, slot++);
+            return `{${seenVars.get(name)}}`;
+        });
+
+        s = normalizeUiText(s);
+        if (!isNaturalUiString(s)) continue;
+        if (!extracted.has(s)) extracted.set(s, new Set());
+        extracted.get(s).add(hasPlaceholder ? 'i18n:tpl' : 'i18n:plain');
+    }
+    return extracted;
+}
+
 async function cmdScanUi(args = []) {
     const active = await requireActiveServer();
     if (!active) return;
@@ -564,9 +596,24 @@ async function cmdScanUi(args = []) {
     console.log(`[*] 正在从客户端 (v${appVersion}) https://127.0.0.1:${httpsPort}/main.js 提取全量界面与悬浮提示词条...`);
     const js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
     const extracted = extractUiStringsFromBundle(js);
+    const bundleCount = extracted.size;
+
+    let i18nCount = 0;
+    try {
+        const i18nRaw = await fetchUrl(`https://127.0.0.1:${httpsPort}/i18n/en.json`, 8000);
+        if (i18nRaw && i18nRaw.trimStart().startsWith('{')) {
+            const i18nCatalog = JSON.parse(i18nRaw);
+            const before = extracted.size;
+            extractUiStringsFromI18nCatalog(i18nCatalog, extracted);
+            i18nCount = Object.keys(i18nCatalog).length;
+            console.log(`[√] 检测到官方 i18n 词库 (/i18n/en.json: ${i18nCount} 条)，合并去重后新增提取 ${extracted.size - before} 条。`);
+        }
+    } catch (e) {
+        console.log(`[i] 未获取到 /i18n/en.json（旧版客户端可忽略）: ${e.message}`);
+    }
 
     const allStrings = [...extracted.keys()].sort();
-    console.log(`[√] 提取完成！共扫描到 ${allStrings.length} 条界面与悬浮提示词条。`);
+    console.log(`[√] 提取完成！共扫描到 ${allStrings.length} 条界面与悬浮提示词条 (main.js: ${bundleCount}${i18nCount ? `, i18n/en.json: ${i18nCount} 原始键` : ''})。`);
 
     // 加载现有全量中文字典
     const dictsDir = path.join(__dirname, '..', 'dicts');
@@ -613,21 +660,41 @@ async function cmdScanUi(args = []) {
         console.log('\n[i] 尚未建立 UI 词条基准文件 (scripts/ui_strings_baseline.json)。');
     }
 
-    // 检查新增词条中有多少尚未翻译
-    const untranslatedNew = addedStrings
+    // 检查新增词条中有多少尚未翻译（区分静态词条与含 {0} 占位符的动态模板）
+    const untranslatedRaw = addedStrings
         .filter(s => !dictSet.has(s) && !dictLowerSet.has(s.toLowerCase()))
-        .map(s => ({ str: s, cats: [...(extracted.get(s) || [])].join(',') }));
+        .map(s => ({
+            str: s,
+            cats: [...(extracted.get(s) || [])].join(','),
+            kind: /\{\d+\}/.test(s) ? 'template' : 'static'
+        }));
+    const untranslatedStatic = untranslatedRaw.filter(x => x.kind === 'static');
+    const untranslatedTemplates = untranslatedRaw.filter(x => x.kind === 'template');
+    const untranslatedNew = [...untranslatedStatic, ...untranslatedTemplates];
 
     console.log('\n------------------ 新增词条汉化覆盖检查 ------------------');
     if (untranslatedNew.length === 0) {
         console.log('[√] 完美！所有新增界面与悬浮提示词条均已在中文词典中完成覆盖！');
     } else {
-        console.log(`[!] 发现 ${untranslatedNew.length} 条新增未翻译词条:`);
-        for (const item of untranslatedNew.slice(0, 40)) {
-            console.log(`    * [${item.cats}] ${item.str}`);
+        if (untranslatedStatic.length === 0) {
+            console.log('[√] 所有新增静态界面词条均已在 dicts/*.json 中覆盖！');
+        } else {
+            console.log(`[!] 发现 ${untranslatedStatic.length} 条新增未翻译【静态词条】（建议排查入词典）:`);
+            for (const item of untranslatedStatic.slice(0, 40)) {
+                console.log(`    * [${item.cats}] ${item.str}`);
+            }
+            if (untranslatedStatic.length > 40) {
+                console.log(`    ... 以及另外 ${untranslatedStatic.length - 40} 条静态词条`);
+            }
         }
-        if (untranslatedNew.length > 40) {
-            console.log(`    ... 以及另外 ${untranslatedNew.length - 40} 条（完整列表已保存至 scratch/untranslated_ui_diff.json）`);
+        if (untranslatedTemplates.length > 0) {
+            console.log(`[i] 另有 ${untranslatedTemplates.length} 条新增【动态模板】（含 {0} 占位符，按需检查 src/preload_runtime.js 的 DYNAMIC_RULES）:`);
+            for (const item of untranslatedTemplates.slice(0, 15)) {
+                console.log(`    ~ [${item.cats}] ${item.str}`);
+            }
+            if (untranslatedTemplates.length > 15) {
+                console.log(`    ... 以及另外 ${untranslatedTemplates.length - 15} 条动态模板`);
+            }
         }
         const scratchDir = path.join(__dirname, '..', 'scratch');
         fs.mkdirSync(scratchDir, { recursive: true });
@@ -693,5 +760,6 @@ if (require.main === module) {
 module.exports = {
     normalizeUiText,
     isNaturalUiString,
-    extractUiStringsFromBundle
+    extractUiStringsFromBundle,
+    extractUiStringsFromI18nCatalog
 };

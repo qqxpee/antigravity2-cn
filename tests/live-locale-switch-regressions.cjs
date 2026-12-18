@@ -208,7 +208,10 @@ test('Phase 5 Settings -> Application control card mounts once in preload, keeps
     };
 
     win.eval(loadRuntime({ traditional: false, brandTitle: 'english' }));
-    await new Promise((r) => setTimeout(r, 220));
+    for (let i = 0; i < 20 && !doc.getElementById('ag-cn-settings-card'); i++) {
+        await settle();
+    }
+    await settle();
 
     // 红线 #4：preload 模式下绝不向 window 暴露 IPC 或切换入口
     assert.equal(win.__agCnApplyPrefs, undefined);
@@ -294,4 +297,89 @@ test('Phase 5 Settings -> Application control card mounts once in preload, keeps
     assert.match(card.textContent, /漢化與語言 \(Antigravity CN\)/);
     findBtn('简体中文').click();
     assert.match(card.textContent, /汉化与语言 \(Antigravity CN\)/);
+});
+
+test('Settings -> Application control card still mounts and explains supplemental mode when official native Chinese (lang=zh-CN/zh-TW) is active', async (t) => {
+    for (const { htmlLang, heading, traditional, expectHint } of [
+        {
+            htmlLang: 'zh-CN',
+            heading: '应用',
+            traditional: false,
+            expectHint: /已检测到客户端官方原生中文（zh-CN）/
+        },
+        {
+            htmlLang: 'zh-TW',
+            heading: '應用程式',
+            traditional: true,
+            expectHint: /已偵測到用戶端官方原生中文（zh-TW）/
+        }
+    ]) {
+        const html = [
+            '<div class="flex flex-col gap-4 w-full max-w-2xl mx-auto">',
+            '  <div class="flex flex-col gap-2 w-full mb-2">',
+            `    <h2 class="text-2xl">${heading}</h2>`,
+            '  </div>',
+            '  <div id="app-settings-body" class="flex flex-col gap-8 w-full">',
+            '    <div class="space-y-2"><div class="agy-card"><div id="leak-en">Pay-as-you-go enabled.</div></div></div>',
+            '  </div>',
+            '</div>'
+        ].join('\n');
+
+        const dom = createDom(`<!doctype html><html lang="${htmlLang}"><body>${html}</body></html>`);
+        t.after(() => dom.window.close());
+        const win = dom.window;
+        const doc = win.document;
+
+        const state = {
+            runningVersion: '2.41.3_001',
+            repoVersion: '2.41.3_001',
+            stagedVersion: null,
+            locale: htmlLang,
+            brandTitle: 'english',
+            updatePolicy: 'manual',
+            updateChannel: 'auto',
+            updateMirrorUrl: '',
+            updateProxyUrl: '',
+            safeMode: false,
+            repoRoot: 'E:\\antigravity2-cn',
+            installDir: 'C:\\Antigravity',
+            platform: 'win32',
+            canAutoRestartApply: true,
+            transportSummary: 'direct',
+            hasRollback: false,
+            lastKnownRemoteVersion: null,
+            lastCheckedAt: null
+        };
+
+        win.require = (mod) => {
+            if (mod === 'electron') {
+                return {
+                    ipcRenderer: {
+                        on: () => {},
+                        invoke: async (ch) => {
+                            if (ch === 'ag-cn:get-state') return { ...state };
+                            if (ch === 'ag-cn:mark-healthy') return { ok: true };
+                            return { ok: true, state: { ...state } };
+                        }
+                    }
+                };
+            }
+            throw new Error('Unexpected require: ' + mod);
+        };
+
+        win.eval(loadRuntime({ traditional, brandTitle: 'english' }));
+        for (let i = 0; i < 20 && !doc.getElementById('ag-cn-settings-card'); i++) {
+            await settle();
+        }
+        await settle();
+
+        const card = doc.getElementById('ag-cn-settings-card');
+        assert.ok(card, `official ${htmlLang} Application heading "${heading}" must still mount the settings card`);
+        assert.equal(card.getAttribute('data-ag-cn-official-i18n'), htmlLang);
+        assert.match(card.textContent, expectHint);
+        assert.equal(
+            doc.getElementById('leak-en').textContent,
+            traditional ? '已啟用隨用隨付。' : '已启用按量付费。'
+        );
+    }
 });

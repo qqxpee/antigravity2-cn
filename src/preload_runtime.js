@@ -1196,6 +1196,7 @@
 
     const DYNAMIC_RULES = [
         // 列表展开 / 收起明细
+        [/^Show\s+(\d+)\s+more\s*\((\d+)\s+remaining\)$/i, (m, batch, rem) => USE_TW ? ('再顯示 ' + batch + ' 項（尚餘 ' + rem + ' 項）') : ('再显示 ' + batch + ' 项（还剩 ' + rem + ' 项）')],
         // 省略号跟着原文：「Show 3 more」不补「...」
         [/^Show\s+(\d+)\s+more(\s+(results?|items?|commands?|options?))?(\.\.\.|…)?$/i, (m, num, p2, type, ell) => {
             const tail = ell || '';
@@ -1226,6 +1227,8 @@
         [/^including\s+(\d+)\s+active conversations?([.。])?$/i, (m, count, dot) => (USE_TW ? ("包含 " + count + " 個活躍對話") : ("包含 " + count + " 个活跃会话")) + (dot ? "。" : "")],
         [/^(\d+)\s+active conversations?([.。])?$/i, (m, count, dot) => (USE_TW ? (count + " 個活躍對話") : (count + " 个活跃会话")) + (dot ? "。" : "")],
         [/^Are you sure you want to delete (the |this )?project (.+?)\??$/i, (m, article, name) => USE_TW ? ("您確定要刪除專案 " + name + " 嗎？") : ("您确定要删除项目 " + name + " 吗？")],
+        [/^Are you sure you want to delete (the |this )?workspace (.+?)\??$/i, (m, article, name) => USE_TW ? ("您確定要刪除工作區 " + name + " 嗎？") : ("您确定要删除工作区 " + name + " 吗？")],
+        [/^Are you sure you want to delete the hook\s+"(.+?)"\??$/i, (m, name) => USE_TW ? ("確定要刪除 Hook「" + name + "」嗎？") : ("确定要删除 Hook“" + name + "”吗？")],
         [/^Marked\s+(\d+)\s+conversations?\s+as\s+read$/i, (m, count) => USE_TW ? ("已將 " + count + " 個對話標記為已讀") : ("已将 " + count + " 个会话标记为已读")],
         [/^No more older messages,\s*showing\s+(\d+)\s+of\s+(\d+)$/i, (m, a, b) => USE_TW ? ("沒有更多歷史訊息，目前顯示 " + a + " / " + b + " 則") : ("没有更多历史消息，当前显示 " + a + " / " + b + " 条")],
 
@@ -1828,6 +1831,8 @@
         }],
         [/^Agent permissions preset selector,\s*current:\s*(.+)$/i, (m, p) => (USE_TW ? "代理權限預設選擇器，目前：" : "智能体权限预设选择器，当前：") + (lookupDict(p) || p)],
         [/^Agent permissions preset:\s*(.+?),\s*(.+)$/i, (m, p, s) => (USE_TW ? "代理權限預設：" : "智能体权限预设：") + (lookupDict(p) || p) + "，" + (lookupDict(s) || s)],
+        [/^Allow the\s+(.+?)\s+plugin to\s+(.+?)\?$/i, (m, plugin, action) => USE_TW ? ('要允許 ' + plugin + ' 外掛程式 ' + action + ' 嗎？') : ('要允许 ' + plugin + ' 插件 ' + action + ' 吗？')],
+        [/^Allow this plugin to\s+(.+?)\?$/i, (m, action) => USE_TW ? ('要允許此外掛程式 ' + action + ' 嗎？') : ('要允许此插件 ' + action + ' 吗？')],
         [/^(Save rule to always allow|Allow)\s+(.+?)\?$/i, (m, verb, act) => {
             const isSave = /^Save/i.test(verb);
             const actTrim = act.trim();
@@ -2264,6 +2269,7 @@
         [/^(.+?)\s+reacted with\s+(.+)$/i, (m, who, r) => who + (USE_TW ? ' 已回應 ' : ' 回应了 ') + translateReactionLabel(r)],
         [/^Preview\s+(.+)$/i, (m, item) => /^unavailable\b/i.test(item.trim()) ? m : ((USE_TW ? '預覽 ' : '预览 ') + item)],
         [/^Adding\.\.\.\s*(.+)$/i, (m, item) => (USE_TW ? '正在新增 ' : '正在添加 ') + item],
+        [/^Added\s+"(.+?)"\.\s*Please continue\.?$/i, (m, name) => USE_TW ? ('已新增「' + name + '」，請繼續。') : ('已添加“' + name + '”，请继续。')],
         [/^Added\s+(.+?)\s+and installed\s+(.+?)\.?$/i, (m, a, b) => USE_TW ? ('已新增 ' + a + ' 並安裝 ' + b + '。') : ('已添加 ' + a + ' 并安装 ' + b + '。')],
         [/^Added\s+(.+)$/i, (m, item) => (USE_TW ? '已新增 ' : '已添加 ') + item],
         [/^Retry uploading\s+(.+)$/i, (m, item) => (USE_TW ? '重試上傳 ' : '重试上传 ') + item],
@@ -2496,6 +2502,25 @@
             return (ellipsis ? '... ' : '') + (USE_TW ? ('還有 ' + num + ' ' + uZh + '，已截斷顯示。') : ('还有 ' + num + ' ' + uZh + '，已截断显示。'));
         }],
         [/^(\.\.\.\s*)?truncated for display\.?$/i, (m, ellipsis) => (ellipsis ? '... ' : '') + (USE_TW ? '已截斷顯示。' : '已截断显示。')],
+
+        // 上下文窗口、跨源 iframe 报错与 ICU 动态计数
+        [/^UNSUPPORTED_IN_CROSS_ORIGIN_FRAME:\s*Cross-site subframe\s*\(([^)]+)\)\s*is redacted and raw input cannot be delivered there\.\s*Act on it through\s*(page\.frameLocator\([^)]*\)),\s*which reveals it\.?$/i, (m, frame, locator) => USE_TW
+            ? ('不支援跨來源影格：跨網站子影格（' + frame + '）已遮罩，無法直接傳送原始輸入。請改用 ' + locator + ' 操作以顯示其內容。')
+            : ('不支持跨源框架：跨站子框架（' + frame + '）已脱敏隐藏，无法直接向其传递原始输入。请改用 ' + locator + ' 进行操作。')],
+        [/^UNSUPPORTED_IN_CROSS_ORIGIN_FRAME:\s*Raw\s+(.+?)\s+at\s*\(([^)]+)\)\s+lands in a cross-origin frame and cannot be delivered there\.\s*Act on its elements through refs instead,\s*for example\s*(.+)$/i, (m, actionType, coords, example) => USE_TW
+            ? ('不支援跨來源影格：位於（' + coords + '）的原始 ' + actionType + ' 落在跨來源影格中，無法直接傳送。請改透過元素參照（refs）操作，例如 ' + example)
+            : ('不支持跨源框架：位于（' + coords + '）的原始 ' + actionType + ' 落在跨源框架中，无法直接传递。请改通过元素引用（refs）操作，例如 ' + example)],
+        [/^([0-9][0-9.,]*[kKmM]?)\s+of\s+([0-9][0-9.,]*[kKmM]?)\s+tokens$/i, (m, used, total) => '已用 ' + used + ' / 共 ' + total + ' Token'],
+        [/^(\d+)%\s+used$/i, (m, pct) => '已用 ' + pct + '%'],
+        [/^(\d+)\s+items?$/i, (m, n) => USE_TW ? (n + ' 個項目') : (n + ' 项')],
+        [/^(\d+)\s+items?\s+selected$/i, (m, n) => USE_TW ? ('已選取 ' + n + ' 個項目') : ('已选择 ' + n + ' 项')],
+        [/^\((\d+)\s+subagents?\)$/i, (m, n) => USE_TW ? ('(' + n + ' 個子代理)') : ('(' + n + ' 个子代理)')],
+        [/^(\d+)\s+new team agents?$/i, (m, n) => USE_TW ? (n + ' 個新團隊代理') : (n + ' 个新团队智能体')],
+        [/^Stop\s+(\d+)\s+selected$/i, (m, n) => USE_TW ? ('停止所選的 ' + n + ' 項') : ('停止所选的 ' + n + ' 项')],
+        [/^Imported\s+(\d+)\s+items?\s+into Antigravity\.?$/i, (m, n) => USE_TW ? ('已將 ' + n + ' 個項目匯入 Antigravity。') : ('已将 ' + n + ' 项导入 Antigravity。')],
+        [/^Moved queued message to position\s+(\d+)\s+of\s+(\d+)$/i, (m, pos, total) => USE_TW ? ('已將佇列訊息移至第 ' + pos + ' / ' + total + ' 位') : ('已将排队消息移至第 ' + pos + ' / ' + total + ' 位')],
+        [/^Agent:\s*(.+?)\.\s*Change it in the model menu\.?$/i, (m, name) => USE_TW ? ('代理：' + name + '。請在模型選單中變更。') : ('智能体：' + name + '。请在模型菜单中更改。')],
+        [/^Back to\s+([A-Z][A-Za-z0-9 &/_-]{1,40})$/, (m, target) => (USE_TW ? '返回 ' : '返回 ') + target],
 
         // 安全白名单通用动作按钮模板（仅匹配受控 UI 实体名词，防止单字或代码标识符误翻）
         [/^(Add|Cancel|Close|Configure|Connect|Delete|Disconnect|Enable|Install|New|Open|Reconnect|Remove|Restart|Stop|Toggle|View)\s+(?:the\s+)?([a-zA-Z][a-zA-Z ]{1,30})(\??)$/i, (m, verb, noun, qMark) => {
@@ -4623,6 +4648,7 @@
             sectionTitle: '汉化与语言 (Antigravity CN)',
             langLabel: '界面语言',
             langDesc: '实时切换界面、菜单、托盘与伴生面板语言（免重启）。',
+            langDescOfficial: (l) => '已检测到客户端官方原生中文（' + l + '），当前切换仅作用于原生菜单、托盘、插件市场及官方漏译词条。',
             policyLabel: '汉化包更新策略',
             policyDesc: '默认仅手动检查，保持零后台联网；需要时可按需检查或随客户端联动更新。',
             policyManual: '仅手动检查（推荐·稳健）',
@@ -4669,6 +4695,7 @@
             sectionTitle: '漢化與語言 (Antigravity CN)',
             langLabel: '介面語言',
             langDesc: '即時切換介面、選單、系統匣與伴生面板語言（免重啟）。',
+            langDescOfficial: (l) => '已偵測到用戶端官方原生中文（' + l + '），目前切換僅套用於原生選單、系統匣、外掛程式市集與官方漏譯詞條。',
             policyLabel: '漢化包更新原則',
             policyDesc: '預設僅手動檢查，保持零背景連線；需要時可手動檢查或隨用戶端自動更新。',
             policyManual: '僅手動檢查（推薦·穩健）',
@@ -4715,6 +4742,7 @@
             sectionTitle: 'Language & Localization (Antigravity CN)',
             langLabel: 'Interface Language',
             langDesc: 'Switch UI, native menu, tray, and sidecar language immediately without restarting.',
+            langDescOfficial: (l) => 'Official built-in Chinese (' + l + ') is active; switching here applies to native menus, tray, marketplace, and untranslated items.',
             policyLabel: 'Localization Update Policy',
             policyDesc: 'Manual by default (zero background network traffic).',
             policyManual: 'Manual only (Recommended)',
@@ -4763,7 +4791,17 @@
         return CARD_COPY[activeLocale] || CARD_COPY['zh-CN'];
     }
 
-    const APP_SETTINGS_TITLE_RE = /^(?:Application|App Settings|App|应用设置|應用程式設定|應用設定)$/i;
+    const APP_SETTINGS_TITLE_RE = /^(?:Application|App Settings|App|应用|应用设置|應用程式|應用程式設定|應用設定)$/i;
+
+    function getOfficialNativeLocale() {
+        try {
+            const lang = typeof document !== 'undefined' && document.documentElement
+                ? String(document.documentElement.lang || '').trim()
+                : '';
+            if (/^zh(?:[-_]|$)/i.test(lang)) return lang;
+        } catch (_e) {}
+        return '';
+    }
 
     function findAppSettingsContainer() {
         if (typeof document === 'undefined' || !document.body) return null;
@@ -4926,6 +4964,12 @@
         card.className = 'agy-card bg-transparent rounded-xl border border-border overflow-hidden divide-y divide-border';
 
         // 1. 界面语言（0ms 乐观热切，后台同步主进程与托盘/菜单/Sidecar）
+        const officialNativeLocale = getOfficialNativeLocale();
+        if (officialNativeLocale) {
+            container.setAttribute('data-ag-cn-official-i18n', officialNativeLocale);
+        } else {
+            container.removeAttribute('data-ag-cn-official-i18n');
+        }
         const langBtns = document.createElement('div');
         langBtns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
         for (const [locVal, locText] of [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['en', 'English (Original)']]) {
@@ -4938,7 +4982,8 @@
                 }).catch(() => {});
             }));
         }
-        card.appendChild(buildSettingRow(copy.langLabel, copy.langDesc, langBtns));
+        const langRowDesc = officialNativeLocale ? copy.langDescOfficial(officialNativeLocale) : copy.langDesc;
+        card.appendChild(buildSettingRow(copy.langLabel, langRowDesc, langBtns));
 
         // 2. 更新策略
         const policySelect = document.createElement('select');
