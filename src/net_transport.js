@@ -789,7 +789,10 @@ async function openHttpConnectTunnel(proxy, targetHost, targetPort, deadlineAt, 
         }
         const code = Number(match[1]);
         if (code !== 200) {
-            throw makeError(`HTTP CONNECT 隧道建立失败: HTTP ${code}`, 'ECONNREFUSED', code);
+            const tunnelErr = makeError(`HTTP CONNECT 隧道建立失败: HTTP ${code}`, 'ECONNREFUSED');
+            tunnelErr.isProxyTunnelError = true;
+            tunnelErr.proxyStatusCode = code;
+            throw tunnelErr;
         }
 
         reader.detach();
@@ -1071,7 +1074,8 @@ async function fetchBufferWithCascade(targetUrl, options = {}) {
                 attempts
             };
         } catch (err) {
-            const statusCode = (err && err.statusCode) || 0;
+            const isTunnelError = Boolean(err && err.isProxyTunnelError);
+            const statusCode = (!isTunnelError && err && err.statusCode) || 0;
             if (statusCode) lastStatusCode = statusCode;
             attempts.push({
                 transport: label,
@@ -1080,8 +1084,10 @@ async function fetchBufferWithCascade(targetUrl, options = {}) {
                 durationMs: Date.now() - startedAt,
                 error: (err && err.message) || String(err)
             });
-            // 非镜像直连/代理通道已成功连通源站且收到权威 HTTP 404（文件尚未发布），无需继续轮询全部镜像浪费时间
-            if (statusCode === 404 && transport.kind !== 'mirror') {
+            // 仅在真正连通源站并收到权威 HTTP 404 时中止级联（排除镜像、代理 CONNECT 隧道失败以及明文 HTTP 正向代理自回 404）
+            const isAuthoritativeOrigin = transport.kind === 'direct'
+                || (transport.kind === 'proxy' && parsedUrl.protocol === 'https:');
+            if (err && err.code === 'EHTTP' && !isTunnelError && statusCode === 404 && isAuthoritativeOrigin) {
                 break;
             }
         }

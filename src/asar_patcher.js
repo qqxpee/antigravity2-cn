@@ -39,7 +39,7 @@ function parseAsarArchive(archivePath) {
 function walkAsarEntries(node, prefix, inheritedUnpacked, data, payloadStart, onFile) {
     if (!node.files || typeof node.files !== 'object') throw new Error('Invalid ASAR directory');
     for (const [name, entry] of Object.entries(node.files)) {
-        if (!name || name === '.' || name === '..' || /[\\/]/.test(name)) throw new Error('Unsafe ASAR path');
+        if (!name || name === '.' || name === '..' || /[\\/\0]/.test(name)) throw new Error('Unsafe ASAR path');
         const relative = prefix ? `${prefix}/${name}` : name;
         const unpacked = Boolean(inheritedUnpacked || entry.unpacked);
         if (entry.files) {

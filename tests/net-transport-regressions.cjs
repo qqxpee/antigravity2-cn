@@ -741,3 +741,115 @@ test('auto-detects Windows & macOS OS system proxy in auto mode without overridi
     assert.equal(httpProxy.records.length, 1);
     assert.equal(httpProxy.records[0].host, 'mock-github.test');
 });
+
+test('proxy CONNECT 404 and plaintext HTTP proxy 404 continue cascading, while authoritative TLS-verified origin 404 stops early (#79)', async (t) => {
+    // 1. Mock 代理：对任何 CONNECT 请求直接返回 HTTP 404（代理侧拒绝，未到达源站）
+    const connect404Proxy = http.createServer((_req, res) => {
+        res.writeHead(404);
+        res.end('Proxy Not Found');
+    });
+    connect404Proxy.on('connect', (_req, clientSocket) => {
+        clientSocket.write('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n');
+        clientSocket.end();
+    });
+    const proxy404Port = await listenServer(connect404Proxy);
+    t.after(() => closeServer(connect404Proxy));
+
+    // Mock 源站与镜像（均为 200 OK）
+    const originOk = https.createServer({ key: TEST_KEY, cert: TEST_CERT }, (_req, res) => {
+        res.writeHead(200);
+        res.end('direct-https-ok');
+    });
+    const originOkPort = await listenServer(originOk);
+    t.after(() => closeServer(originOk));
+
+    const mirrorOk = http.createServer((_req, res) => {
+        res.writeHead(200);
+        res.end('mirror-fallback-ok');
+    });
+    const mirrorOkPort = await listenServer(mirrorOk);
+    t.after(() => closeServer(mirrorOk));
+
+    // 1a. CONNECT 404 后必须继续尝试后续 direct 与 mirror，不可提前终止（Issue #79）
+    const cascadeToDirect = await fetchBufferWithCascade(`https://127.0.0.1:${originOkPort}/manifest.json`, {
+        tlsOptions: { ca: TEST_CERT },
+        transports: [
+            { kind: 'proxy', type: 'http', host: '127.0.0.1', port: proxy404Port, label: 'proxy (connect-404)' },
+            { kind: 'direct', label: 'direct' }
+        ]
+    });
+    assert.equal(cascadeToDirect.ok, true, cascadeToDirect.error);
+    assert.equal(cascadeToDirect.buffer.toString('utf8'), 'direct-https-ok');
+    assert.equal(cascadeToDirect.transportLabel, 'direct');
+    assert.equal(cascadeToDirect.attempts.length, 2);
+    assert.match(cascadeToDirect.attempts[0].error, /HTTP CONNECT 隧道建立失败: HTTP 404/);
+    assert.equal(cascadeToDirect.attempts[0].statusCode, undefined);
+
+    // 1b. CONNECT 404 后继续走到 mirror 也能成功
+    const cascadeToMirror = await fetchBufferWithCascade('https://example.invalid/manifest.json', {
+        transports: [
+            { kind: 'proxy', type: 'http', host: '127.0.0.1', port: proxy404Port, label: 'proxy (connect-404)' },
+            { kind: 'mirror', mirrorBase: `http://127.0.0.1:${mirrorOkPort}/`, label: 'mirror' }
+        ]
+    });
+    assert.equal(cascadeToMirror.ok, true, cascadeToMirror.error);
+    assert.equal(cascadeToMirror.buffer.toString('utf8'), 'mirror-fallback-ok');
+    assert.equal(cascadeToMirror.attempts.length, 2);
+
+    // 1c. 全链路失败时，代理 CONNECT 404 不得污染最终 statusCode
+    const allFail = await fetchBufferWithCascade('https://example.invalid/manifest.json', {
+        transports: [
+            { kind: 'proxy', type: 'http', host: '127.0.0.1', port: proxy404Port, label: 'proxy (connect-404)' }
+        ]
+    });
+    assert.equal(allFail.ok, false);
+    assert.equal(allFail.statusCode, 0);
+
+    // 2. 明文 HTTP 走正向代理返回 404（无法区分代理自回还是源站）时，也不得阻塞后续直连
+    const plainOrigin = http.createServer((_req, res) => {
+        res.writeHead(200);
+        res.end('plain-direct-ok');
+    });
+    const plainOriginPort = await listenServer(plainOrigin);
+    t.after(() => closeServer(plainOrigin));
+
+    const plainRes = await fetchBufferWithCascade(`http://127.0.0.1:${plainOriginPort}/manifest.json`, {
+        transports: [
+            { kind: 'proxy', type: 'http', host: '127.0.0.1', port: proxy404Port, label: 'http-proxy (404)' },
+            { kind: 'direct', label: 'direct' }
+        ]
+    });
+    assert.equal(plainRes.ok, true, plainRes.error);
+    assert.equal(plainRes.buffer.toString('utf8'), 'plain-direct-ok');
+    assert.equal(plainRes.attempts.length, 2);
+
+    // 3. 经代理成功建立 TLS 隧道后，由真实 HTTPS 源站返回 404 仍视为权威 404 并立即中止，不继续轮询镜像
+    const origin404 = https.createServer({ key: TEST_KEY, cert: TEST_CERT }, (_req, res) => {
+        res.writeHead(404);
+        res.end('Origin Not Found');
+    });
+    const origin404Port = await listenServer(origin404);
+    t.after(() => closeServer(origin404));
+
+    const okProxy = createMockHttpConnectProxy({
+        routeMap: {
+            'mock-github.test': { host: '127.0.0.1', port: origin404Port }
+        }
+    });
+    const okProxyPort = await listenServer(okProxy.server);
+    t.after(async () => {
+        okProxy.destroyAll();
+        await closeServer(okProxy.server);
+    });
+
+    const auth404Res = await fetchBufferWithCascade('https://mock-github.test/manifest.json', {
+        tlsOptions: { ca: TEST_CERT },
+        transports: [
+            { kind: 'proxy', type: 'http', host: '127.0.0.1', port: okProxyPort, label: 'proxy (ok-tunnel)' },
+            { kind: 'mirror', mirrorBase: `http://127.0.0.1:${mirrorOkPort}/`, label: 'mirror (should-not-run)' }
+        ]
+    });
+    assert.equal(auth404Res.ok, false);
+    assert.equal(auth404Res.statusCode, 404);
+    assert.equal(auth404Res.attempts.length, 1);
+});

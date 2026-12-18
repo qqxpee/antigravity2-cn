@@ -457,3 +457,114 @@ test('syntax check prefers valid nodePath and injects ELECTRON_RUN_AS_NODE=1 whe
         assert.equal(c.opts.env && c.opts.env.ELECTRON_RUN_AS_NODE, '1');
     }
 });
+
+test('validateBundleRelPath blocks Windows trailing dots/spaces, ADS colons, reserved device names, and duplicate or backslash manifest bypasses (#78)', async (t) => {
+    // 1. 受保护路径尾随点/空格绕过（Issue #78）
+    for (const badProtected of [
+        'proxy_config./config.json',
+        'proxy_config /config.json',
+        'proxy_config. /config.json',
+        '.git./config',
+        '.git /HEAD',
+        'localization-prefs.json ',
+        'localization-prefs.json.',
+        'SCRATCH../dump.txt'
+    ]) {
+        const res = validateBundleRelPath(badProtected);
+        assert.equal(res.ok, false, `must reject protected bypass: ${badProtected}`);
+        assert.equal(res.reason, 'protected_path_violation', `expected protected_path_violation for ${badProtected}`);
+    }
+
+    // 2. 一般路径尾随点/空格、NTFS ADS 冒号、非法字符、控制字符与保留设备名
+    for (const badUnsafe of [
+        'dicts/common.json.',
+        'dicts/common.json ',
+        'dicts /common.json',
+        'proxy_config:ads/config.json',
+        'localization-prefs.json:zone',
+        'dicts/CON.json',
+        'dicts/NUL',
+        'dicts/com1.txt',
+        'dicts/bad<name>.json',
+        'dicts/ctrl\nname.json'
+    ]) {
+        const res = validateBundleRelPath(badUnsafe);
+        assert.equal(res.ok, false, `must reject unsafe path: ${badUnsafe}`);
+        assert.equal(res.reason, 'unsafe_path', `expected unsafe_path for ${badUnsafe}`);
+    }
+
+    // 合法路径（含前导点目录/文件）不受误伤
+    assert.equal(validateBundleRelPath('dicts/common.json').ok, true);
+    assert.equal(validateBundleRelPath('.github/workflows/test.yml').ok, true);
+
+    // 3. 端到端验证：大小写/分隔符重复路径与反斜杠键绕过 manifest.files 校验均被拦截
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-self-update-78-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+    const repo = path.join(tmpRoot, 'repo');
+    createFakeRepo(repo, { version: '2.40.0_001', dictLabel: 'v1', batBytes: Buffer.from('@echo off\r\n') });
+
+    const makeBundleServer = async (bundleObj, manifestFiles) => {
+        const gz = zlib.gzipSync(Buffer.from(JSON.stringify(bundleObj), 'utf8'));
+        const sha = crypto.createHash('sha256').update(gz).digest('hex');
+        const manifest = {
+            schemaVersion: 1,
+            version: '2.41.3_001',
+            minUpdaterVersion: 1,
+            bundleFile: 'runtime-bundle.json.gz',
+            bundleSha256: sha,
+            bundleSize: gz.length,
+            files: manifestFiles
+        };
+        const srv = http.createServer((req, res) => {
+            if (req.url === '/manifest.json') {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(manifest));
+                return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/gzip' });
+            res.end(gz);
+        });
+        const port = await listenServer(srv);
+        t.after(() => closeServer(srv));
+        return `http://127.0.0.1:${port}/manifest.json`;
+    };
+
+    // 3a. 大小写重复路径碰撞
+    const contentA = '{"Hello":"A"}';
+    const contentB = '{"Hello":"B"}';
+    const shaA = crypto.createHash('sha256').update(contentA).digest('hex');
+    const shaB = crypto.createHash('sha256').update(contentB).digest('hex');
+    const dupUrl = await makeBundleServer({
+        schemaVersion: 1,
+        version: '2.41.3_001',
+        files: {
+            'dicts/common.json': { sha256: shaA, encoding: 'utf8', content: contentA },
+            'dicts/Common.json': { sha256: shaB, encoding: 'utf8', content: contentB }
+        }
+    }, { 'dicts/common.json': { sha256: shaA, size: Buffer.byteLength(contentA) } });
+
+    const dupRes = await stageAndApplyUpdate({
+        repoRoot: repo,
+        manifestUrl: dupUrl,
+        transports: [{ kind: 'direct', label: 'direct' }]
+    });
+    assert.equal(dupRes.ok, false);
+    assert.equal(dupRes.reason, 'duplicate_path');
+
+    // 3b. 反斜杠键不得绕过 manifest.files 哈希校验
+    const bsUrl = await makeBundleServer({
+        schemaVersion: 1,
+        version: '2.41.3_001',
+        files: {
+            'dicts\\common.json': { sha256: shaB, encoding: 'utf8', content: contentB }
+        }
+    }, { 'dicts/common.json': { sha256: shaA, size: Buffer.byteLength(contentA) } });
+
+    const bsRes = await stageAndApplyUpdate({
+        repoRoot: repo,
+        manifestUrl: bsUrl,
+        transports: [{ kind: 'direct', label: 'direct' }]
+    });
+    assert.equal(bsRes.ok, false);
+    assert.equal(bsRes.reason, 'manifest_file_mismatch');
+});

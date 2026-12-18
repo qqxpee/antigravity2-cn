@@ -93,12 +93,25 @@ function readLocalPackageVersion(repoRoot) {
     }
 }
 
+const WINDOWS_RESERVED_NAME_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+const WINDOWS_ILLEGAL_SEGMENT_RE = /[<>:"|?*\x00-\x1f]/;
+
+function assertPathInsideDir(baseDir, targetPath, relPath) {
+    const resolvedBase = path.resolve(baseDir);
+    const resolvedTarget = path.resolve(targetPath);
+    const rel = path.relative(resolvedBase, resolvedTarget);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+        throw new Error(`禁止越界写入路径: ${relPath}`);
+    }
+    return resolvedTarget;
+}
+
 function validateBundleRelPath(relPath) {
     if (typeof relPath !== 'string' || !relPath.trim()) {
         return { ok: false, reason: 'unsafe_path', error: '文件路径为空' };
     }
-    if (relPath.includes('\0') || relPath.startsWith('/') || relPath.startsWith('\\') || /^[A-Za-z]:/.test(relPath) || path.isAbsolute(relPath)) {
-        return { ok: false, reason: 'unsafe_path', error: `禁止绝对路径: ${relPath}` };
+    if (/[\x00-\x1f]/.test(relPath) || relPath.startsWith('/') || relPath.startsWith('\\') || /^[A-Za-z]:/.test(relPath) || path.isAbsolute(relPath)) {
+        return { ok: false, reason: 'unsafe_path', error: `禁止绝对或非法路径: ${relPath}` };
     }
     const normalized = relPath.replace(/\\/g, '/');
     const segments = normalized.split('/');
@@ -106,8 +119,15 @@ function validateBundleRelPath(relPath) {
         if (!seg || seg === '.' || seg === '..') {
             return { ok: false, reason: 'unsafe_path', error: `禁止越界路径段: ${relPath}` };
         }
-        if (PROTECTED_SEGMENTS_LOWER.has(seg.toLowerCase())) {
+        const strippedTail = seg.replace(/[.\s]+$/, '');
+        if (PROTECTED_SEGMENTS_LOWER.has(seg.toLowerCase()) || PROTECTED_SEGMENTS_LOWER.has(strippedTail.toLowerCase())) {
             return { ok: false, reason: 'protected_path_violation', error: `禁止修改受保护路径: ${relPath}` };
+        }
+        if (/[.\s]$/.test(seg)) {
+            return { ok: false, reason: 'unsafe_path', error: `禁止以点或空格结尾的路径段: ${relPath}` };
+        }
+        if (WINDOWS_ILLEGAL_SEGMENT_RE.test(seg) || WINDOWS_RESERVED_NAME_RE.test(strippedTail)) {
+            return { ok: false, reason: 'unsafe_path', error: `禁止包含 Windows 非法字符或保留设备名: ${relPath}` };
         }
     }
     return { ok: true, normalized, segments };
@@ -438,11 +458,17 @@ async function stageAndApplyUpdate({
 
     // 4. 逐文件校验路径安全、保护白名单与 SHA256（全部校验通过前不落盘）
     const decodedFiles = [];
+    const seenNormalizedLower = new Set();
     for (const [relPath, entry] of entries) {
         const pathCheck = validateBundleRelPath(relPath);
         if (!pathCheck.ok) {
             return { ok: false, reason: pathCheck.reason, error: pathCheck.error };
         }
+        const normLower = pathCheck.normalized.toLowerCase();
+        if (seenNormalizedLower.has(normLower)) {
+            return { ok: false, reason: 'duplicate_path', error: `运行包存在重复或大小写冲突路径: ${relPath}` };
+        }
+        seenNormalizedLower.add(normLower);
         if (!entry || typeof entry !== 'object' || typeof entry.content !== 'string' || !isValidSha256(entry.sha256)) {
             return { ok: false, reason: 'invalid_file_entry', error: `运行包文件项格式无效: ${relPath}` };
         }
@@ -462,8 +488,11 @@ async function stageAndApplyUpdate({
                 error: `文件 SHA256 校验失败 (${relPath})：期望 ${entry.sha256}，实际 ${fileHash}`
             };
         }
-        if (manifest.files && manifest.files[relPath]) {
-            const mf = manifest.files[relPath];
+        const manifestFileEntry = manifest.files
+            ? (manifest.files[relPath] || manifest.files[pathCheck.normalized])
+            : null;
+        if (manifestFileEntry) {
+            const mf = manifestFileEntry;
             if (mf.sha256 && mf.sha256.toLowerCase() !== fileHash.toLowerCase()) {
                 return {
                     ok: false,
@@ -495,7 +524,7 @@ async function stageAndApplyUpdate({
         fs.mkdirSync(stagingDir, { recursive: true });
         const jsToCheck = [];
         for (const item of decodedFiles) {
-            const stagedPath = path.join(stagingDir, ...item.relPath.split('/'));
+            const stagedPath = assertPathInsideDir(stagingDir, path.join(stagingDir, ...item.relPath.split('/')), item.relPath);
             fs.mkdirSync(path.dirname(stagedPath), { recursive: true });
             fs.writeFileSync(stagedPath, item.bytes);
             if (item.mode === '0755' && process.platform !== 'win32') {
@@ -533,9 +562,9 @@ async function stageAndApplyUpdate({
         const addedFiles = [];
 
         for (const item of decodedFiles) {
-            const destPath = path.join(repoRoot, ...item.relPath.split('/'));
+            const destPath = assertPathInsideDir(repoRoot, path.join(repoRoot, ...item.relPath.split('/')), item.relPath);
             if (fs.existsSync(destPath)) {
-                const backupPath = path.join(backupDir, ...item.relPath.split('/'));
+                const backupPath = assertPathInsideDir(backupDir, path.join(backupDir, ...item.relPath.split('/')), item.relPath);
                 fs.mkdirSync(path.dirname(backupPath), { recursive: true });
                 fs.copyFileSync(destPath, backupPath);
                 replacedFiles.push({
@@ -559,8 +588,8 @@ async function stageAndApplyUpdate({
 
         // 7. 将 .update_staging/ 原子替换进 repoRoot
         for (const item of decodedFiles) {
-            const stagedPath = path.join(stagingDir, ...item.relPath.split('/'));
-            const destPath = path.join(repoRoot, ...item.relPath.split('/'));
+            const stagedPath = assertPathInsideDir(stagingDir, path.join(stagingDir, ...item.relPath.split('/')), item.relPath);
+            const destPath = assertPathInsideDir(repoRoot, path.join(repoRoot, ...item.relPath.split('/')), item.relPath);
             replaceFileAtomically(stagedPath, destPath);
             if (item.mode === '0755' && process.platform !== 'win32') {
                 fs.chmodSync(destPath, 0o755);
@@ -606,11 +635,11 @@ function rollbackUpdate({ repoRoot = path.resolve(__dirname, '..') } = {}) {
             if (!pathCheck.ok) {
                 return { ok: false, reason: pathCheck.reason, error: pathCheck.error };
             }
-            const srcPath = path.join(backupDir, ...pathCheck.segments);
+            const srcPath = assertPathInsideDir(backupDir, path.join(backupDir, ...pathCheck.segments), relPath);
             if (!fs.existsSync(srcPath)) {
                 return { ok: false, reason: 'backup_incomplete', error: `备份文件缺失，无法回滚: ${relPath}` };
             }
-            const destPath = path.join(repoRoot, ...pathCheck.segments);
+            const destPath = assertPathInsideDir(repoRoot, path.join(repoRoot, ...pathCheck.segments), relPath);
             fs.mkdirSync(path.dirname(destPath), { recursive: true });
             fs.copyFileSync(srcPath, destPath);
             const mode = typeof entry === 'object' && entry.mode;
@@ -622,8 +651,10 @@ function rollbackUpdate({ repoRoot = path.resolve(__dirname, '..') } = {}) {
         if (Array.isArray(meta.addedFiles)) {
             for (const relPath of meta.addedFiles) {
                 const pathCheck = validateBundleRelPath(relPath);
-                if (!pathCheck.ok) continue;
-                const targetPath = path.join(repoRoot, ...pathCheck.segments);
+                if (!pathCheck.ok) {
+                    return { ok: false, reason: pathCheck.reason, error: pathCheck.error };
+                }
+                const targetPath = assertPathInsideDir(repoRoot, path.join(repoRoot, ...pathCheck.segments), relPath);
                 if (fs.existsSync(targetPath)) {
                     fs.unlinkSync(targetPath);
                 }
