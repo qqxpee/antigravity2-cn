@@ -14,6 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
+const http = require('http');
 const child_process = require('child_process');
 
 function getLanguageServerCandidates() {
@@ -93,18 +94,28 @@ function getLanguageServerCandidates() {
     return candidates;
 }
 
-async function findHttpsPort(ports) {
-    for (const port of ports) {
-        const ok = await new Promise(resolve => {
-            const req = https.get(`https://127.0.0.1:${port}/main.js`, { rejectUnauthorized: false, timeout: 1500 }, res => {
-                res.on('error', () => resolve(false));
-                res.resume();
-                resolve(res.statusCode === 200);
-            });
-            req.on('error', () => resolve(false));
-            req.on('timeout', () => { req.destroy(); resolve(false); });
+async function probeMainJs(url, isHttps, timeoutMs = 1500) {
+    const client = isHttps ? https : http;
+    const opts = isHttps ? { rejectUnauthorized: false, timeout: timeoutMs } : { timeout: timeoutMs };
+    return new Promise(resolve => {
+        const req = client.get(url, opts, res => {
+            res.on('error', () => resolve(false));
+            res.resume();
+            resolve(res.statusCode === 200);
         });
-        if (ok) return port;
+        req.on('error', () => resolve(false));
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+    });
+}
+
+async function findWebPort(ports) {
+    for (const port of ports) {
+        if (await probeMainJs(`https://127.0.0.1:${port}/main.js`, true)) {
+            return { port, protocol: 'https' };
+        }
+        if (await probeMainJs(`http://127.0.0.1:${port}/main.js`, false)) {
+            return { port, protocol: 'http' };
+        }
     }
     return null;
 }
@@ -113,15 +124,18 @@ async function findActiveLanguageServer() {
     const candidates = getLanguageServerCandidates();
     if (candidates.length === 0) return null;
     for (const info of candidates) {
-        const httpsPort = await findHttpsPort(info.ports);
-        if (httpsPort) return { info, httpsPort };
+        const web = await findWebPort(info.ports);
+        if (web) return { info, httpsPort: web.port, protocol: web.protocol, origin: `${web.protocol}://127.0.0.1:${web.port}` };
     }
-    return { info: candidates[0], httpsPort: null };
+    return { info: candidates[0], httpsPort: null, protocol: null, origin: null };
 }
 
 function fetchUrl(url, timeoutMs = 15000) {
+    const isHttps = url.startsWith('https://');
+    const client = isHttps ? https : http;
+    const opts = isHttps ? { rejectUnauthorized: false, timeout: timeoutMs } : { timeout: timeoutMs };
     return new Promise((resolve, reject) => {
-        const req = https.get(url, { rejectUnauthorized: false, timeout: timeoutMs }, res => {
+        const req = client.get(url, opts, res => {
             if (res.statusCode !== 200) {
                 res.resume();
                 return reject(new Error(`HTTP ${res.statusCode} (${url})`));
@@ -185,14 +199,14 @@ async function cmdPort() {
         process.exitCode = 1;
         return;
     }
-    const { info, httpsPort } = active;
+    const { info, httpsPort, origin } = active;
     console.log(`[+] 检测到 language_server.exe (PID: ${info.pid})`);
     console.log(`[+] 监听端口列表: ${info.ports.join(', ')}`);
 
     if (httpsPort) {
-        console.log(`[+] Live Web/SPA 端口: https://127.0.0.1:${httpsPort}`);
+        console.log(`[+] Live Web/SPA 端口: ${origin || `https://127.0.0.1:${httpsPort}`}`);
     } else {
-        console.log(`[-] 未能连接至任何 HTTPS Web 端口`);
+        console.log(`[-] 未能连接至任何 HTTPS/HTTP Web 端口`);
         process.exitCode = 1;
     }
 }
@@ -212,9 +226,10 @@ async function cmdSearch(keyword, contextLen = 300) {
     const active = await requireActiveServer();
     if (!active) return;
     const { httpsPort } = active;
+    const baseUrl = active.origin || `https://127.0.0.1:${httpsPort}`;
 
-    console.log(`[*] 正在从 https://127.0.0.1:${httpsPort}/main.js 下载并搜索: "${keyword}"...`);
-    const js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+    console.log(`[*] 正在从 ${baseUrl}/main.js 下载并搜索: "${keyword}"...`);
+    const js = await fetchUrl(`${baseUrl}/main.js`);
     console.log(`[*] main.js 大小: ${(js.length / 1024 / 1024).toFixed(2)} MB`);
 
     let matchCount = 0;
@@ -242,7 +257,8 @@ async function cmdSlice(startPos, length = 500) {
     const active = await requireActiveServer();
     if (!active) return;
 
-    const js = await fetchUrl(`https://127.0.0.1:${active.httpsPort}/main.js`);
+    const baseUrl = active.origin || `https://127.0.0.1:${active.httpsPort}`;
+    const js = await fetchUrl(`${baseUrl}/main.js`);
     console.log(js.slice(start, start + len));
 }
 
@@ -582,25 +598,26 @@ async function cmdScanUi(args = []) {
     const active = await requireActiveServer();
     if (!active) return;
     const { httpsPort } = active;
+    const baseUrl = active.origin || `https://127.0.0.1:${httpsPort}`;
     const updateBaseline = args.includes('--update-baseline');
 
     let appVersion = 'unknown';
     try {
-        const indexHtml = await fetchUrl(`https://127.0.0.1:${httpsPort}/`);
+        const indexHtml = await fetchUrl(`${baseUrl}/`);
         const verMatch = indexHtml.match(/"appVersion"\s*:\s*"([^"]+)"/);
         if (verMatch) appVersion = verMatch[1];
     } catch (e) {
         console.warn(`[!] 获取客户端版本号失败: ${e.message}`);
     }
 
-    console.log(`[*] 正在从客户端 (v${appVersion}) https://127.0.0.1:${httpsPort}/main.js 提取全量界面与悬浮提示词条...`);
-    const js = await fetchUrl(`https://127.0.0.1:${httpsPort}/main.js`);
+    console.log(`[*] 正在从客户端 (v${appVersion}) ${baseUrl}/main.js 提取全量界面与悬浮提示词条...`);
+    const js = await fetchUrl(`${baseUrl}/main.js`);
     const extracted = extractUiStringsFromBundle(js);
     const bundleCount = extracted.size;
 
     let i18nCount = 0;
     try {
-        const i18nRaw = await fetchUrl(`https://127.0.0.1:${httpsPort}/i18n/en.json`, 8000);
+        const i18nRaw = await fetchUrl(`${baseUrl}/i18n/en.json`, 8000);
         if (i18nRaw && i18nRaw.trimStart().startsWith('{')) {
             const i18nCatalog = JSON.parse(i18nRaw);
             const before = extracted.size;
