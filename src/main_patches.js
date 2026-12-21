@@ -24,7 +24,10 @@ function cleanTrayJsContent(content) {
     content = content.replace(/\n\s*\/\* --- TRAY TRANSLATION START --- \*\/[\s\S]*?\/\* --- TRAY TRANSLATION END --- \*\//g, '');
     content = content.replace(/\n\s*\/\* --- TRAY DOUBLE CLICK START --- \*\/[\s\S]*?\/\* --- TRAY DOUBLE CLICK END --- \*\//g, '');
     content = content.replace(/\n\s*\/\* --- TRAY INSERT TRANSLATION START --- \*\/[\s\S]*?\/\* --- TRAY INSERT TRANSLATION END --- \*\//g, '');
+    content = content.replace(/\n\s*\/\* --- TRAY COMPUTER SECTION START --- \*\/[\s\S]*?\/\* --- TRAY COMPUTER SECTION END --- \*\//g, '');
     content = content.replace(/\/\* --- TRAY COUNT START:([A-Za-z0-9+/=]+) --- \*\/[\s\S]*?\/\* --- TRAY COUNT END --- \*\//g, (_m, b64) => Buffer.from(b64, 'base64').toString('utf8'));
+    content = content.replace(/\/\* --- TRAY FORMAT COUNT START:([A-Za-z0-9+/=]+) --- \*\/[\s\S]*?\/\* --- TRAY FORMAT COUNT END --- \*\//g, (_m, b64) => Buffer.from(b64, 'base64').toString('utf8'));
+    content = content.replace(/\/\* --- TRAY SUBMENU BUILD START:([A-Za-z0-9+/=]+) --- \*\/[\s\S]*?\/\* --- TRAY SUBMENU BUILD END --- \*\//g, (_m, b64) => Buffer.from(b64, 'base64').toString('utf8'));
     return content;
 }
 
@@ -685,6 +688,69 @@ function buildMainStateCenterCode({
         return true;
     };
 
+    const buildSubmenuTemplate = () => {
+        const safe = Boolean(state.safeMode);
+        const loc = safe ? 'en' : state.locale;
+        const selectedLoc = state.locale;
+        const pick = (en, sc, tc) => (safe || loc === 'en') ? en : (loc === 'zh-TW' ? tc : sc);
+        const subItems = [
+            {
+                label: '简体中文',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'zh-CN',
+                click: () => { try { setPrefs({ locale: 'zh-CN', safeMode: false }); } catch (_e) {} }
+            },
+            {
+                label: '繁體中文',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'zh-TW',
+                click: () => { try { setPrefs({ locale: 'zh-TW', safeMode: false }); } catch (_e) {} }
+            },
+            {
+                label: 'English (原文)',
+                type: 'radio',
+                checked: !safe && selectedLoc === 'en',
+                click: () => { try { setPrefs({ locale: 'en', safeMode: false }); } catch (_e) {} }
+            },
+            { type: 'separator' },
+            {
+                label: pick('Check Localization Updates...', '检查汉化更新...', '檢查漢化更新...'),
+                click: async () => {
+                    try {
+                        const res = await checkUpdate();
+                        const el = getElectron();
+                        const dlg = el && el.dialog;
+                        if (dlg && typeof dlg.showMessageBox === 'function') {
+                            const title = pick('Antigravity CN Localization Update', '汉化包更新检查', '漢化包更新檢查');
+                            const msg = !res || !res.ok
+                                ? pick('Update check failed: ', '检查更新失败：', '檢查更新失敗：') + String((res && res.error) || 'unknown')
+                                : (res.hasUpdate
+                                    ? pick('New version available: v', '发现新版本：v', '發現新版本：v') + res.remoteVersion + (res.notes ? ('\\n' + res.notes) : '')
+                                    : pick('Already up to date: v', '当前已是最新版本：v', '目前已是最新版本：v') + (res.localVersion || ''));
+                            dlg.showMessageBox({ type: 'info', title, message: msg, buttons: [pick('OK', '确定', '確定')] });
+                        }
+                    } catch (_e) {}
+                }
+            },
+            {
+                label: pick('Open Localization Folder', '打开汉化包目录', '開啟漢化包目錄'),
+                click: () => { try { openPath({ target: 'repoRoot' }); } catch (_e) {} }
+            }
+        ];
+        if (safe) {
+            subItems.push({ type: 'separator' });
+            subItems.push({
+                label: pick('Exit Safe Mode', '退出安全模式', '退出安全模式'),
+                click: () => { try { setPrefs({ safeMode: false }); } catch (_e) {} }
+            });
+        }
+        return {
+            _agCnSubmenu: true,
+            label: pick('Language & Localization (Antigravity CN)', '汉化与语言 (Antigravity CN)', '漢化與語言 (Antigravity CN)'),
+            submenu: subItems
+        };
+    };
+
     globalThis.__agCnPick = (en, zhCN, zhTW) => {
         if (state.safeMode || state.locale === 'en') return en;
         return state.locale === 'zh-TW' ? zhTW : zhCN;
@@ -704,6 +770,7 @@ function buildMainStateCenterCode({
         rollback,
         markHealthy,
         broadcastPrefs,
+        buildSubmenuTemplate,
         registerIpc
     };
 
@@ -1502,6 +1569,10 @@ function patchTrayJs(trayContent, useTw) {
             'Open Antigravity': '打开 Antigravity',
             'Connect to WSL': '连接到 WSL',
             'Reopen Locally': '在本地重新打开',
+            'Stop all desktop agents': '停止所有桌面智能体',
+            'Review in Hub': '在主界面中查看',
+            'Deny && Stop': '拒绝并停止',
+            'Stop': '停止',
             'Quit': '退出'
         },
         'zh-TW': {
@@ -1509,7 +1580,25 @@ function patchTrayJs(trayContent, useTw) {
             'Open Antigravity': '開啟 Antigravity',
             'Connect to WSL': '連線至 WSL',
             'Reopen Locally': '在本機重新開啟',
+            'Stop all desktop agents': '停止所有桌面代理',
+            'Review in Hub': '在主介面中檢視',
+            'Deny && Stop': '拒絕並停止',
+            'Stop': '停止',
             'Quit': '結束'
+        }
+    });
+    const statusSuffixTablesJson = JSON.stringify({
+        'zh-CN': {
+            'Needs confirmation': '需要确认',
+            'Needs permission': '需要权限',
+            "You're in control": '由你接管中',
+            'Working': '运行中'
+        },
+        'zh-TW': {
+            'Needs confirmation': '需要確認',
+            'Needs permission': '需要權限',
+            "You're in control": '由您接管中',
+            'Working': '執行中'
         }
     });
 
@@ -1517,6 +1606,7 @@ function patchTrayJs(trayContent, useTw) {
     const replacementCreate = (match, args) => `function createTray(${args}) {
     /* --- TRAY TRANSLATION START --- */
     const __agTrayTables = ${trayTablesJson};
+    const __agTrayStatusTables = ${statusSuffixTablesJson};
     const __agTrayDefaultLocale = ${JSON.stringify(defaultLoc)};
     const __agGetTrayLocale = () => (globalThis.__agCnMain && typeof globalThis.__agCnMain.getLocale === 'function' ? globalThis.__agCnMain.getLocale() : __agTrayDefaultLocale);
     const __agTranslateTrayLabel = (origLabel) => {
@@ -1526,21 +1616,88 @@ function patchTrayJs(trayContent, useTw) {
         const tbl = __agTrayTables[loc] || __agTrayTables['zh-CN'];
         if (tbl[origLabel]) return tbl[origLabel];
         if (origLabel.startsWith('Open ')) return (loc === 'zh-TW' ? '開啟 ' : '打开 ') + origLabel.slice(5);
+        const dotIdx = origLabel.lastIndexOf(' · ');
+        if (dotIdx !== -1) {
+            const statusTbl = __agTrayStatusTables[loc] || __agTrayStatusTables['zh-CN'];
+            const suffix = origLabel.slice(dotIdx + 3);
+            if (statusTbl[suffix]) {
+                let prefix = origLabel.slice(0, dotIdx);
+                if (prefix === 'Agent') prefix = loc === 'zh-TW' ? '代理' : '智能体';
+                else if (prefix.startsWith('Agent — ')) prefix = (loc === 'zh-TW' ? '代理 — ' : '智能体 — ') + prefix.slice(8);
+                return prefix + ' · ' + statusTbl[suffix];
+            }
+        }
         return origLabel;
+    };
+    const __agTranslateTrayItem = (item) => {
+        if (!item || typeof item !== 'object') return item;
+        const copy = { ...item };
+        if (copy.label) {
+            const orig = copy._agOrigLabel || copy.label;
+            copy._agOrigLabel = orig;
+            copy.label = __agTranslateTrayLabel(orig);
+        }
+        if (Array.isArray(copy.submenu)) {
+            copy.submenu = copy.submenu.map(__agTranslateTrayItem);
+        }
+        return copy;
     };
     const __agFormatTrayCount = (c) => {
         const loc = __agGetTrayLocale();
-        if (loc === 'en') return (c > 0 ? c + ' agents' : 'No agents') + ' running';
+        if (loc === 'en') return (c > 0 ? c + ' agent' + (c === 1 ? '' : 's') : 'No agents') + ' running';
         if (loc === 'zh-TW') return c > 0 ? (c + ' 個代理執行中') : '無執行中的代理';
         return c > 0 ? (c + ' 个智能体运行中') : '无运行中的智能体';
     };
-    globalThis.__agTrayHelper = { translate: __agTranslateTrayLabel, formatCount: __agFormatTrayCount };
+    const __agBuildTrayTemplate = (baseList) => {
+        if (!Array.isArray(baseList)) return baseList;
+        const out = baseList.map((item) => {
+            if (!item || typeof item !== 'object') return item;
+            if (item.label) {
+                if (!item._agOrigLabel) item._agOrigLabel = item.label;
+                item.label = __agTranslateTrayLabel(item._agOrigLabel);
+            }
+            if (Array.isArray(item.submenu)) {
+                item.submenu = item.submenu.map(__agTranslateTrayItem);
+            }
+            return item;
+        });
+        const inserted = Array.isArray(globalThis.__agTrayInsertedItems) ? globalThis.__agTrayInsertedItems : [];
+        const combined = out.slice();
+        for (const rec of inserted) {
+            if (!rec || !rec.options) continue;
+            const item = __agTranslateTrayItem(rec.options);
+            const pos = Math.max(0, Math.min(rec.position, combined.length));
+            combined.splice(pos, 0, item);
+        }
+        const buildSub = (globalThis.__agCnMain && typeof globalThis.__agCnMain.buildSubmenuTemplate === 'function')
+            ? globalThis.__agCnMain.buildSubmenuTemplate
+            : null;
+        if (buildSub) {
+            const sub = buildSub();
+            if (sub && typeof sub === 'object') {
+                const quitIdx = combined.findIndex((it) => it && (it._agOrigLabel === 'Quit' || it.label === 'Quit'));
+                const insertAt = quitIdx >= 0 ? quitIdx : combined.length;
+                combined.splice(insertAt, 0, { _agCnTraySubmenu: true, type: 'separator' }, { ...sub, _agCnTraySubmenu: true });
+            }
+        }
+        return combined;
+    };
+    globalThis.__agTrayInsertedItems = [];
+    globalThis.__agTrayHelper = {
+        translate: __agTranslateTrayLabel,
+        translateItem: __agTranslateTrayItem,
+        translateList: (list) => Array.isArray(list) ? list.map(__agTranslateTrayItem) : list,
+        formatCount: __agFormatTrayCount
+    };
     if (typeof actions !== 'undefined' && Array.isArray(actions)) {
         for (const item of actions) {
             if (!item || !item.label) continue;
             if (!item._agOrigLabel) item._agOrigLabel = item.label;
             item.label = __agTranslateTrayLabel(item._agOrigLabel);
         }
+    }
+    if (typeof computerSection !== 'undefined' && Array.isArray(computerSection) && computerSection.length > 0) {
+        computerSection = computerSection.map(__agTranslateTrayItem);
     }
     /* --- TRAY TRANSLATION END --- */`;
 
@@ -1552,6 +1709,12 @@ function patchTrayJs(trayContent, useTw) {
     if (hitCount === 0) {
         console.warn(`[警告] 未能在 tray.js 中找到 createTray 函数插入点。`);
     }
+
+    const submenuBuildTarget = /electron_1\.Menu\.buildFromTemplate\(\s*actions\s*\)/;
+    trayPatched = trayPatched.replace(submenuBuildTarget, (match) => {
+        hitCount++;
+        return `/* --- TRAY SUBMENU BUILD START:${Buffer.from(match, 'utf8').toString('base64')} --- */electron_1.Menu.buildFromTemplate(typeof __agBuildTrayTemplate === 'function' ? __agBuildTrayTemplate(actions) : actions)/* --- TRAY SUBMENU BUILD END --- */`;
+    });
 
     const dblClickTarget = /tray\.setContextMenu\(contextMenu\);/;
     const dblClickReplacement = `tray.setContextMenu(contextMenu);
@@ -1565,7 +1728,17 @@ function patchTrayJs(trayContent, useTw) {
                         item.label = __agTranslateTrayLabel(item._agOrigLabel);
                     }
                     if (typeof electron_1 !== 'undefined' && electron_1 && electron_1.Menu && typeof electron_1.Menu.buildFromTemplate === 'function') {
-                        const rebuilt = electron_1.Menu.buildFromTemplate(actions);
+                        const tpl = typeof __agBuildTrayTemplate === 'function' ? __agBuildTrayTemplate(actions) : actions;
+                        let rebuilt = electron_1.Menu.buildFromTemplate(tpl);
+                        if (typeof computerSection !== 'undefined' && Array.isArray(computerSection) && computerSection.length > 0 && typeof withSection === 'function') {
+                            const translatedComp = globalThis.__agTrayHelper ? globalThis.__agTrayHelper.translateList(computerSection) : computerSection;
+                            rebuilt = withSection(rebuilt, translatedComp, 0);
+                        }
+                        if (typeof lastAgentCount === 'number' && rebuilt && Array.isArray(rebuilt.items)) {
+                            const countIt = rebuilt.items.find((it) => it && it.id === 'running-agents');
+                            if (countIt) countIt.label = __agFormatTrayCount(lastAgentCount);
+                        }
+                        try { if (typeof contextMenu !== 'undefined') contextMenu = rebuilt; } catch (_e) {}
                         if (typeof tray.setContextMenu === 'function') tray.setContextMenu(rebuilt);
                         return true;
                     }
@@ -1604,6 +1777,13 @@ function patchTrayJs(trayContent, useTw) {
         return dblClickReplacement;
     });
 
+    const formatCountRegex = /function\s+formatRunningAgentsLabel\s*\(\s*count\s*\)\s*\{[\s\S]{0,240}?' running'\s*\)\s*;\s*\}/;
+    const replacementFormatCount = `function formatRunningAgentsLabel(count) { return (typeof globalThis !== 'undefined' && typeof globalThis.__agCnPick === 'function') ? globalThis.__agCnPick((count > 0 ? \`\${count} agent\${count === 1 ? '' : 's'}\` : 'No agents') + ' running', count > 0 ? \`\${count} 个智能体运行中\` : '无运行中的智能体', count > 0 ? \`\${count} 個代理執行中\` : '無執行中的代理') : (globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.formatCount === 'function' ? globalThis.__agTrayHelper.formatCount(count) : (${useTw ? "count > 0 ? `${count} 個代理執行中` : '無執行中的代理'" : "count > 0 ? `${count} 个智能体运行中` : '无运行中的智能体'"})); }`;
+    trayPatched = trayPatched.replace(formatCountRegex, (match) => {
+        hitCount++;
+        return `/* --- TRAY FORMAT COUNT START:${Buffer.from(match, 'utf8').toString('base64')} --- */${replacementFormatCount}/* --- TRAY FORMAT COUNT END --- */`;
+    });
+
     const countRegex = /countItem\.label\s*=\s*\([^;]{0,300}' running';/g;
     const replacementCount = `countItem._agLastCount = count; countItem.label = (typeof globalThis !== 'undefined' && typeof globalThis.__agCnPick === 'function') ? globalThis.__agCnPick((count > 0 ? count + ' agents' : 'No agents') + ' running', count > 0 ? \`\${count} 个智能体运行中\` : '无运行中的智能体', count > 0 ? \`\${count} 個代理執行中\` : '無執行中的代理') : (${useTw ? "count > 0 ? `${count} 個代理執行中` : '無執行中的代理'" : "count > 0 ? `${count} 个智能体运行中` : '无运行中的智能体'"});`;
     trayPatched = trayPatched.replace(countRegex, (match) => {
@@ -1614,17 +1794,36 @@ function patchTrayJs(trayContent, useTw) {
     const targetInsert = /function\s+insertTrayMenuItem\s*\(\s*position\s*,\s*options\s*\)\s*\{/;
     const replacementInsert = `function insertTrayMenuItem(position, options) {
     /* --- TRAY INSERT TRANSLATION START --- */
-    if (options && options.label) {
+    if (options && typeof options === 'object') {
         const origLabel = options._agOrigLabel || options.label;
-        const translated = (globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.translate === 'function')
-            ? globalThis.__agTrayHelper.translate(origLabel)
-            : origLabel;
-        options = { ...options, _agOrigLabel: origLabel, label: translated };
+        if (Array.isArray(globalThis.__agTrayInsertedItems)) {
+            globalThis.__agTrayInsertedItems.push({ position, options: { ...options, _agOrigLabel: origLabel } });
+        }
+        if (globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.translateItem === 'function') {
+            options = globalThis.__agTrayHelper.translateItem(options);
+        } else if (origLabel) {
+            const translated = (globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.translate === 'function')
+                ? globalThis.__agTrayHelper.translate(origLabel)
+                : origLabel;
+            options = { ...options, _agOrigLabel: origLabel, label: translated };
+        }
     }
     /* --- TRAY INSERT TRANSLATION END --- */`;
     trayPatched = trayPatched.replace(targetInsert, () => {
         hitCount++;
         return replacementInsert;
+    });
+
+    const targetComputerSection = /function\s+setTrayComputerSection\s*\(\s*section\s*\)\s*\{/;
+    const replacementComputerSection = `function setTrayComputerSection(section) {
+    /* --- TRAY COMPUTER SECTION START --- */
+    if (Array.isArray(section) && globalThis.__agTrayHelper && typeof globalThis.__agTrayHelper.translateList === 'function') {
+        section = globalThis.__agTrayHelper.translateList(section);
+    }
+    /* --- TRAY COMPUTER SECTION END --- */`;
+    trayPatched = trayPatched.replace(targetComputerSection, () => {
+        hitCount++;
+        return replacementComputerSection;
     });
 
     if (hitCount > 0) {

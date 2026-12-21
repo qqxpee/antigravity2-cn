@@ -413,3 +413,118 @@ module.exports = {
     assert.equal(captured.nodePath, process.execPath);
     assert.equal(captured.repoRoot, repoRoot);
 });
+
+test('patchTrayJs translates formatRunningAgentsLabel, computer-use section, and injects Antigravity CN fallback submenu', (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-tray-v242-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const prefsPath = path.join(tmpRoot, 'prefs', 'localization-prefs.json');
+    const mock = createMockElectron();
+    const mainCtx = bootMainStateInSandbox({
+        prefsPath,
+        installDir: tmpRoot,
+        repoRoot: tmpRoot,
+        mockElectron: mock.electron
+    });
+
+    const traySrc = [
+        'let tray = null;',
+        'let contextMenu = null;',
+        'let computerSection = [];',
+        'let lastAgentCount = null;',
+        'let lastSetMenu = null;',
+        'function formatRunningAgentsLabel(count) {',
+        "    return ((count > 0 ? `${count}` : 'No') + ' agent' + (count === 1 ? '' : 's') + ' running');",
+        '}',
+        'function withSection(menu, section, oldCount) {',
+        '    const rest = menu.items.slice(oldCount);',
+        "    const head = section.length > 0 ? [...section, { type: 'separator' }] : [];",
+        '    return electron_1.Menu.buildFromTemplate([...head, ...rest]);',
+        '}',
+        'function createTray(actions) {',
+        '    tray = { setContextMenu(m) { lastSetMenu = m; }, on() {} };',
+        '    contextMenu = electron_1.Menu.buildFromTemplate(actions);',
+        '    if (computerSection.length > 0) { contextMenu = withSection(contextMenu, computerSection, 0); }',
+        '    tray.setContextMenu(contextMenu);',
+        '}',
+        'function insertTrayMenuItem(position, options) {',
+        '    const offset = computerSection.length > 0 ? computerSection.length + 1 : 0;',
+        '    contextMenu.items.splice(Math.min(offset + position, contextMenu.items.length), 0, options);',
+        '    tray.setContextMenu(contextMenu);',
+        '}',
+        'function updateTrayAgentCount(count) {',
+        '    lastAgentCount = count;',
+        "    const countItem = contextMenu.items.find((i) => i.id === 'running-agents');",
+        '    if (countItem) { countItem.label = formatRunningAgentsLabel(count); tray.setContextMenu(contextMenu); }',
+        '}',
+        'function setTrayComputerSection(section) {',
+        '    const oldCount = computerSection.length > 0 ? computerSection.length + 1 : 0;',
+        '    const nextMenu = withSection(contextMenu, section, oldCount);',
+        '    tray.setContextMenu(nextMenu);',
+        '    contextMenu = nextMenu;',
+        '    computerSection = section;',
+        '}',
+        'module.exports = { createTray, insertTrayMenuItem, updateTrayAgentCount, setTrayComputerSection, formatRunningAgentsLabel, getMenu: () => lastSetMenu };'
+    ].join('\n');
+
+    const patchedSc = patchTrayJs(traySrc, false);
+    const patchedTc = patchTrayJs(patchedSc, true);
+    assert.equal(patchTrayJs(patchedTc, false), patchedSc, 'patchTrayJs should be idempotent across SC -> TC -> SC');
+
+    const trayMod = { exports: {} };
+    const trayCtx = {
+        module: trayMod,
+        electron_1: {
+            Menu: { buildFromTemplate: (list) => ({ items: list.map((x) => ({ ...x })) }) }
+        },
+        console: { log() {}, warn() {} }
+    };
+    trayCtx.globalThis = trayCtx;
+    trayCtx.__agCnMain = mainCtx.__agCnMain;
+    trayCtx.__agCnPick = mainCtx.__agCnPick;
+    vm.runInNewContext(patchedSc, trayCtx);
+
+    trayMod.exports.createTray([
+        { id: 'running-agents', label: 'No agents running', enabled: false },
+        { type: 'separator' },
+        { label: 'Open Antigravity', click() {} },
+        { label: 'Quit', click() {} }
+    ]);
+
+    trayMod.exports.insertTrayMenuItem(2, { label: 'Connect to WSL', click() {} });
+    trayMod.exports.updateTrayAgentCount(1);
+    trayMod.exports.setTrayComputerSection([
+        { label: 'Stop all desktop agents', click() {} },
+        { label: 'Agent — Chrome · Needs confirmation', enabled: false },
+        { label: 'Review in Hub', click() {} },
+        { label: 'Deny && Stop', click() {} }
+    ]);
+
+    const scItems = trayMod.exports.getMenu().items;
+    assert.equal(scItems[0].label, '停止所有桌面智能体');
+    assert.equal(scItems[1].label, '智能体 — Chrome · 需要确认');
+    assert.equal(scItems[2].label, '在主界面中查看');
+    assert.equal(scItems[3].label, '拒绝并停止');
+    assert.equal(scItems.find((i) => i.id === 'running-agents').label, '1 个智能体运行中');
+    assert.ok(scItems.some((i) => i.label === '连接到 WSL'));
+    const scSub = scItems.find((i) => i._agCnTraySubmenu && i.submenu);
+    assert.ok(scSub, 'Expected Antigravity CN fallback submenu in tray');
+    assert.equal(scSub.label, '汉化与语言 (Antigravity CN)');
+    assert.equal(scItems[scItems.length - 1].label, '退出');
+
+    // Click Traditional Chinese inside the tray submenu and verify hot-refresh
+    const twRadio = scSub.submenu.find((i) => i.label === '繁體中文');
+    twRadio.click();
+    assert.equal(trayCtx.__agCnRefreshTray(), true);
+
+    const tcItems = trayMod.exports.getMenu().items;
+    assert.equal(tcItems[0].label, '停止所有桌面代理');
+    assert.equal(tcItems[1].label, '代理 — Chrome · 需要確認');
+    assert.equal(tcItems[2].label, '在主介面中檢視');
+    assert.equal(tcItems[3].label, '拒絕並停止');
+    assert.equal(tcItems.find((i) => i.id === 'running-agents').label, '1 個代理執行中');
+    assert.ok(tcItems.some((i) => i.label === '連線至 WSL'));
+    const tcSub = tcItems.find((i) => i._agCnTraySubmenu && i.submenu);
+    assert.equal(tcSub.label, '漢化與語言 (Antigravity CN)');
+    assert.equal(tcItems[tcItems.length - 1].label, '結束');
+});

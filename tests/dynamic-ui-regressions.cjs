@@ -463,3 +463,213 @@ test('context usage panel, cross-origin iframe errors, ICU counts, and marketpla
         }
     }
 });
+
+test('Settings control card mounts on merged General page (with subtitle and space-y-6 body) across SC, TC, and native zh-CN/zh-TW', async (t) => {
+    const cases = [
+        { heading: 'General', traditional: false, nativeLang: '' },
+        { heading: '常规', traditional: false, nativeLang: 'zh-CN' },
+        { heading: '一般', traditional: true, nativeLang: 'zh-TW' },
+    ];
+    for (const { heading, traditional, nativeLang } of cases) {
+        const dom = createDom(`<!doctype html><html lang="${nativeLang || 'en'}"><body>
+            <div class="p-6 flex flex-col gap-4 w-full max-w-2xl mx-auto">
+                <div class="flex flex-col gap-2 w-full mb-2 bg-transparent">
+                    <div class="flex justify-between items-start gap-4 w-full bg-transparent pr-8 lg:pr-0">
+                        <div class="flex-1 flex flex-col gap-1 min-w-0 bg-transparent">
+                            <h2 id="settings-h2" class="text-2xl m-0 font-medium truncate text-foreground flex-1">${heading}</h2>
+                            <div class="text-muted-foreground bg-transparent">Configure your interface layout, chat input, application behavior, and workspace defaults.</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="settings-body" class="space-y-6">
+                    <div id="general-interface-layout"><div class="agy-card">Layout</div></div>
+                </div>
+            </div>
+        </body></html>`);
+        t.after(() => dom.window.close());
+
+        const win = dom.window;
+        if (nativeLang) {
+            win.chrome = { i18n: { getUILanguage: () => nativeLang } };
+        }
+        win.require = (id) => {
+            if (id !== 'electron') throw new Error('unexpected require');
+            return {
+                ipcRenderer: {
+                    on() {},
+                    invoke: async (ch) => ch === 'ag-cn:get-state'
+                        ? {
+                            runningVersion: '2.42.0_001',
+                            repoVersion: '2.42.0_001',
+                            stagedVersion: null,
+                            locale: traditional ? 'zh-TW' : 'zh-CN',
+                            brandTitle: 'english',
+                            updatePolicy: 'manual',
+                            updateChannel: 'auto',
+                            safeMode: false,
+                            repoRoot: 'E:\\qqx\\antigravity2-cn',
+                            installDir: 'C:\\Antigravity',
+                            platform: 'win32',
+                            canAutoRestartApply: true,
+                            transportSummary: 'direct'
+                        }
+                        : { ok: true }
+                }
+            };
+        };
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 30 && !doc.getElementById('ag-cn-settings-card'); i++) {
+            await settle();
+        }
+
+        const card = doc.getElementById('ag-cn-settings-card');
+        assert.ok(card, `Expected ag-cn-settings-card to mount on General page (${heading})`);
+        assert.equal(card.parentElement, doc.getElementById('settings-body'));
+        if (nativeLang) {
+            assert.ok(card.textContent.includes(nativeLang), `Expected native locale notice (${nativeLang})`);
+        }
+
+        // Switching to a different settings tab must unmount the card cleanly
+        doc.getElementById('settings-h2').textContent = 'Account';
+        for (let i = 0; i < 20 && doc.getElementById('ag-cn-settings-card'); i++) {
+            await settle();
+        }
+        assert.equal(doc.getElementById('ag-cn-settings-card'), null, 'Expected card to unmount on non-General tab');
+    }
+});
+
+test('Translates Remote Control, Custom MCP, Computer Use, Voice Dictation, and token pricing rules in SC and TC', async (t) => {
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!doctype html><body>
+            <nav><span id="nav-pref">Preferences</span><span id="nav-recents">Recents</span></nav>
+            <div>
+                <div><span id="lang-label">Language</span></div>
+                <span id="lang-desc">Display language for the application interface</span>
+            </div>
+            <button id="btn-unpair">Unpair</button>
+            <div id="stat-subtitle">Configure your interface layout, chat input, application behavior, and workspace defaults.</div>
+            <div id="stat-mcp">Add custom MCP server</div>
+            <div id="stat-fork">Fork in New Sandbox</div>
+            <div id="dyn-bundle">Adds 2 plugins · Removes 1 plugin</div>
+            <div id="dyn-price-in">Input: $1.25 / 1M tokens</div>
+            <div id="dyn-price-cache">Cache: $0.30 / 1M tokens</div>
+            <div id="dyn-tot">Tot: 12k/128k (9%)</div>
+            <div id="dyn-turn">Turn: 3k/128k</div>
+            <div id="dyn-cu-think">Using computer · Chrome · Thinking (4s)...</div>
+            <div id="dyn-cu-sec">Using computer (12s)</div>
+            <div id="dyn-confirm">Confirm action in Slack</div>
+            <div id="dyn-hdr">Header 2 name</div>
+            <div id="dyn-voice">Your network blocked voice dictation. Ask your admin to allow HTTP/2 to speech.googleapis.com and exempt it from TLS inspection.</div>
+            <div id="dyn-zoom">Zoom 125%, reset to fit</div>
+        </body></html>`);
+        t.after(() => dom.window.close());
+
+        const win = dom.window;
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 20 && doc.getElementById('stat-mcp').textContent === 'Add custom MCP server'; i++) {
+            await settle();
+        }
+
+        if (!traditional) {
+            assert.equal(doc.getElementById('nav-pref').textContent, '首选项');
+            assert.equal(doc.getElementById('nav-recents').textContent, '最近');
+            assert.equal(doc.getElementById('lang-label').textContent, '语言');
+            assert.equal(doc.getElementById('lang-desc').textContent, '应用程序界面的显示语言');
+            assert.equal(doc.getElementById('btn-unpair').textContent, '取消配对');
+            assert.equal(doc.getElementById('stat-subtitle').textContent, '配置界面布局、对话输入、应用行为和工作区默认设置。');
+            assert.equal(doc.getElementById('stat-mcp').textContent, '添加自定义 MCP 服务器');
+            assert.equal(doc.getElementById('stat-fork').textContent, '在新沙箱中分叉');
+            assert.equal(doc.getElementById('dyn-bundle').textContent, '新增 2 plugins · 移除 1 plugin');
+            assert.equal(doc.getElementById('dyn-price-in').textContent, '输入：$1.25 / 1M Token');
+            assert.equal(doc.getElementById('dyn-price-cache').textContent, '缓存：$0.30 / 1M Token');
+            assert.equal(doc.getElementById('dyn-tot').textContent, '总计：12k/128k (9%)');
+            assert.equal(doc.getElementById('dyn-turn').textContent, '本轮：3k/128k');
+            assert.equal(doc.getElementById('dyn-cu-think').textContent, '正在使用电脑 · Chrome · 思考中 (4s)...');
+            assert.equal(doc.getElementById('dyn-cu-sec').textContent, '正在使用电脑 (12s)');
+            assert.equal(doc.getElementById('dyn-confirm').textContent, '在 Slack 中确认操作');
+            assert.equal(doc.getElementById('dyn-hdr').textContent, '请求头 2 名称');
+            assert.ok(doc.getElementById('dyn-voice').textContent.includes('允许到 speech.googleapis.com 的 HTTP/2 连接'));
+            assert.equal(doc.getElementById('dyn-zoom').textContent, '缩放 125%，重置为适应窗口');
+        } else {
+            assert.equal(doc.getElementById('nav-pref').textContent, '偏好設定');
+            assert.equal(doc.getElementById('nav-recents').textContent, '最近項目');
+            assert.equal(doc.getElementById('lang-label').textContent, '語言');
+            assert.equal(doc.getElementById('lang-desc').textContent, '應用程式介面的顯示語言');
+            assert.equal(doc.getElementById('btn-unpair').textContent, '取消配對');
+            assert.equal(doc.getElementById('stat-subtitle').textContent, '設定介面版面配置、對話輸入、應用程式行為與工作區預設值。');
+            assert.equal(doc.getElementById('stat-mcp').textContent, '新增自訂 MCP 伺服器');
+            assert.equal(doc.getElementById('stat-fork').textContent, '在新沙箱中分叉');
+            assert.equal(doc.getElementById('dyn-price-in').textContent, '輸入：$1.25 / 1M Token');
+            assert.equal(doc.getElementById('dyn-price-cache').textContent, '快取：$0.30 / 1M Token');
+            assert.equal(doc.getElementById('dyn-tot').textContent, '總計：12k/128k (9%)');
+            assert.equal(doc.getElementById('dyn-turn').textContent, '本輪：3k/128k');
+            assert.equal(doc.getElementById('dyn-cu-think').textContent, '正在使用電腦 · Chrome · 思考中 (4s)...');
+            assert.equal(doc.getElementById('dyn-cu-sec').textContent, '正在使用電腦 (12s)');
+            assert.equal(doc.getElementById('dyn-confirm').textContent, '在 Slack 中確認動作');
+            assert.equal(doc.getElementById('dyn-hdr').textContent, '標頭 2 名稱');
+            assert.ok(doc.getElementById('dyn-voice').textContent.includes('允許連線至 speech.googleapis.com 的 HTTP/2'));
+            assert.equal(doc.getElementById('dyn-zoom').textContent, '縮放 125%，重設為符合視窗大小');
+        }
+    }
+});
+
+test('Translates PR #80 marketplace plugins, additional UI strings, and ordered ICU plural rules in SC and TC', async (t) => {
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!doctype html><body>
+            <p id="mp-framer">Design, update, and publish websites with Framer</p>
+            <p id="mp-alize">Search, read and cite official legislation, case law and regulatory texts from the European Union, Luxembourg, Belgium, Spain and France.</p>
+            <span id="ui-subagent">• Aggregate cost across all subagents</span>
+            <span id="ui-press-enter">Press Enter to send, Shift+Enter for a new line.</span>
+            <span id="dyn-updated-plugins">Updated 3 plugins; 1 paused to review changes</span>
+            <span id="dyn-updated-failed">Updated 2 of 3, 1 failed: foo</span>
+            <span id="dyn-bundle-install">Add bundle installs 3 plugins; the ones you already have stay as they are.</span>
+            <span id="dyn-setup-plugins">Setup required to finish updating 3 plugins</span>
+            <span id="dyn-lines">+5 more lines</span>
+            <span id="dyn-conflicts">2 Conflicts</span>
+            <span id="dyn-invites">4 invites</span>
+            <span id="dyn-tokens-pct">1,000 / 2,000 tokens (50%)</span>
+            <span id="dyn-diff">+4 added · 2 removed</span>
+            <span id="dyn-remote">2 remote devices connected to this computer.</span>
+        </body></html>`);
+        t.after(() => dom.window.close());
+
+        const win = dom.window;
+        win.eval(loadRuntime({ traditional }));
+        const doc = win.document;
+        for (let i = 0; i < 20 && doc.getElementById('mp-framer').textContent === 'Design, update, and publish websites with Framer'; i++) {
+            await settle();
+        }
+
+        assert.equal(doc.getElementById('dyn-tokens-pct').textContent, '1,000 / 2,000 Token (50%)');
+        assert.equal(doc.getElementById('dyn-diff').textContent, '新增 4 · 移除 2');
+        if (!traditional) {
+            assert.equal(doc.getElementById('mp-framer').textContent, '使用 Framer 设计、更新并发布网站');
+            assert.ok(doc.getElementById('mp-alize').textContent.includes('检索、阅读并引用来自欧盟'));
+            assert.equal(doc.getElementById('ui-subagent').textContent, '• 所有子代理的累计成本');
+            assert.equal(doc.getElementById('ui-press-enter').textContent, '按 Enter 发送，按 Shift+Enter 换行。');
+            assert.equal(doc.getElementById('dyn-updated-plugins').textContent, '已更新 3 个插件；1 个已暂停以审查变更');
+            assert.equal(doc.getElementById('dyn-updated-failed').textContent, '已更新 2 / 3 个，1 个失败：foo');
+            assert.equal(doc.getElementById('dyn-bundle-install').textContent, '添加套件将安装 3 个插件；已有插件保持不变。');
+            assert.equal(doc.getElementById('dyn-setup-plugins').textContent, '完成更新 3 个插件前需要完成设置');
+            assert.equal(doc.getElementById('dyn-lines').textContent, '还有 5 行');
+            assert.equal(doc.getElementById('dyn-conflicts').textContent, '2 个冲突');
+            assert.equal(doc.getElementById('dyn-invites').textContent, '4 条邀请');
+            assert.equal(doc.getElementById('dyn-remote').textContent, '已有 2 台远程设备连接到此计算机。');
+        } else {
+            assert.equal(doc.getElementById('mp-framer').textContent, '使用 Framer 設計、更新並發布網站');
+            assert.ok(doc.getElementById('mp-alize').textContent.includes('檢索、閱讀並引用來自歐盟'));
+            assert.equal(doc.getElementById('ui-subagent').textContent, '• 所有子代理的累計成本');
+            assert.equal(doc.getElementById('ui-press-enter').textContent, '按 Enter 傳送，按 Shift+Enter 換行。');
+            assert.equal(doc.getElementById('dyn-updated-plugins').textContent, '已更新 3 個外掛程式；1 個已暫停以檢閱變更');
+            assert.equal(doc.getElementById('dyn-updated-failed').textContent, '已更新 2 / 3 個，1 個失敗：foo');
+            assert.equal(doc.getElementById('dyn-bundle-install').textContent, '新增套件將安裝 3 個外掛程式；既有外掛程式維持不變。');
+            assert.equal(doc.getElementById('dyn-setup-plugins').textContent, '完成更新 3 個外掛程式前需要完成設定');
+            assert.equal(doc.getElementById('dyn-lines').textContent, '還有 5 行');
+            assert.equal(doc.getElementById('dyn-conflicts').textContent, '2 項衝突');
+            assert.equal(doc.getElementById('dyn-invites').textContent, '4 則邀請');
+            assert.equal(doc.getElementById('dyn-remote').textContent, '已有 2 台遠端裝置連線至此電腦。');
+        }
+    }
+});
