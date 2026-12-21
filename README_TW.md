@@ -25,9 +25,9 @@
 
 ## 📸 效果預覽
 
-安裝完成後，開啟用戶端 **「設定 → 應用程式設定」**，即可直接看到原生融合的 **「漢化與語言 (Antigravity CN)」** 控制面板：
+安裝完成後，開啟用戶端 **「設定 → 一般」**，即可直接看到原生融合的 **「漢化與語言 (Antigravity CN)」** 控制面板：
 
-![設定 -> 應用程式設定 -> 漢化與語言控制面板](./showimg/menu_tw.png)
+![設定 -> 一般 -> 漢化與語言控制面板](./showimg/menu_tw.png)
 
 - **介面語言即時熱切換**：一鍵於 `簡體中文` / `繁體中文` / `English (Original)` 間無縫切換，無需重新啟動，同步聯動主介面、Sidecar 伴生面板、頂部選單與系統匣。
 - **語言套件更新原則與線上自更新**：預設 **僅手動檢查（零背景靜默連線）**，亦可依需求一鍵檢查更新或設為隨用戶端自動聯動更新；自動複用代理通道並保護本機設定。
@@ -36,7 +36,7 @@
 
 ## ✨ 核心特色
 
-- **設定內即時三語熱切換**：單次安裝同時內建台灣標準繁體中文、簡體中文與原版英文，後續隨時在用戶端 **「設定 → 應用程式設定」** 中免重啟即時切換，無需重複執行安裝指令碼。
+- **設定內即時三語熱切換**：單次安裝同時內建台灣標準繁體中文、簡體中文與原版英文，後續隨時在用戶端 **「設定 → 一般」** 中免重啟即時切換，無需重複執行安裝指令碼。
 - **三端極簡統一入口**：Windows (`install_win.bat`)、macOS (`install_mac.command`)、Linux (`install_linux.sh`) 各僅保留 1 份統一入口指令碼，互動選擇初始語言（簡 / 繁）或一鍵解除安裝還原原版。
 - **獨立維護台灣 `zh-TW` 標準術語**：非簡體字元直轉，依台灣開發者習慣與 VS Code / Google 台灣產品規範逐條審校（如「代理 / 設定 / 檔案 / 權杖 / 檢視」），並設自動化門禁嚴防非台灣用語迴流。
 - **內建零依賴線上自更新 & 原子復原**：純 Node.js 原生傳輸層，自動支援 `proxy_config` / 環境變數 / Windows 與 macOS 系統代理的 SOCKS5（強制遠端 DNS 防洩漏）、HTTP CONNECT、直連及選用鏡像級聯；更新前強制 SHA-256 校驗與語法預檢，保留 `.backup_prev/` 支援一鍵復原，嚴格跳過 `proxy_config/` 與個人偏好設定。
@@ -74,7 +74,7 @@
 
 3. 依互動提示選擇操作與初始語言：
    - `[1]` 安裝簡體中文 / **`[2]` 安裝繁體中文** / `[3]` 解除安裝中文化，還原官方原版英文。
-4. 完成後重新啟動 Antigravity 即可生效；**日後切換語言、檢查套件更新，全部直接在用戶端「設定 → 應用程式設定」中操作即可！**
+4. 完成後重新啟動 Antigravity 即可生效；**日後切換語言、檢查套件更新，全部直接在用戶端「設定 → 一般」中操作即可！**
 
 > [!TIP]
 > **Windows 防官方自動更新覆寫小技巧**：安裝中文化時已自動於 `updater.js` 注入輕量更新自癒掛鉤，官方自動更新後會自動重新注入中文化；如需手動作為自檢啟動指令，也可執行 `node scripts/ensure_localized.js --fix --launch --tw`。
@@ -137,7 +137,7 @@ node localization_engine.js --huifu
 <details>
 <summary><b>4. 如何切換簡體 / 繁體 / 英文，或徹底解除安裝還原官方原版？</b></summary>
 
-- **日常切換語言（免重啟）**：直接開啟用戶端 **「設定 → 應用程式設定」** 中的 **「漢化與語言 (Antigravity CN)」** 卡片，一鍵即時切換 `簡體中文` / `繁體中文` / `English (Original)`。
+- **日常切換語言（免重啟）**：直接開啟用戶端 **「設定 → 一般」** 中的 **「漢化與語言 (Antigravity CN)」** 卡片，一鍵即時切換 `簡體中文` / `繁體中文` / `English (Original)`。
 - **徹底解除安裝還原官方原版**：再次執行對應平台的統一指令碼（`install_win.bat` / `install_mac.command` / `./install_linux.sh`），選擇 **`[3]` 解除安裝中文化，還原官方原版英文**（或直接執行 `node localization_engine.js --huifu`）。
 
 </details>
@@ -231,7 +231,7 @@ node localization_engine.js --huifu
 1. **自動釋放鎖與多級快取清除**：執行前自動偵測並安全關閉 Antigravity 進程；注入完成後遞迴清除 `Antigravity` / `Antigravity IDE` 頂層及 `Partitions/hub-browser-*` 等分區下的 `Cache`、`Code Cache`、`GPUCache` 位元組碼快取。
 2. **安全備份與交易保護**：首次執行建立原始 `app.asar.bak` 備份；建置候選封裝並逐檔通過 `node --check` 與完整性校驗後才原子取代，支援隨時無損還原。
 3. **精準注入點**：
-   - `preload.js`：採用 `WeakMap` / `WeakSet` 精準節點追蹤與 Shadow DOM 穿透，內建 `SC + TW Diff` 緊湊詞典與 O(1) 語言切換引擎，在嚴格隔離程式碼編輯器、終端機與訊息正文的前提下動態中文化介面，並將「漢化與語言」控制卡片原生融入「設定 → 應用程式設定」；IPC 僅駐留 Preload 私有閉包，不向頁面 `window` 暴露特權介面。
+   - `preload.js`：採用 `WeakMap` / `WeakSet` 精準節點追蹤與 Shadow DOM 穿透，內建 `SC + TW Diff` 緊湊詞典與 O(1) 語言切換引擎，在嚴格隔離程式碼編輯器、終端機與訊息正文的前提下動態中文化介面，並將「漢化與語言」控制卡片原生融入「設定 → 一般」；IPC 僅駐留 Preload 私有閉包，不向頁面 `window` 暴露特權介面。
    - `utils.js`：在主視窗載入並校驗目標來源後，向 Sidecar 伴生面板子框架（`http(s)://` 與 `plugin://`）注入動態中文化執行期並廣播語言切換事件。
    - `main.js` / `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：內建主處理程序狀態中心（`__agCnMain`）、白名單受控 IPC 橋接、啟動健康偵測與白屏熔斷器、系統級標題列選單/系統匣熱重新整理、啟動載入頁及 Windows 更新自癒掛鉤。
    - 主處理程序原生彈出視窗與內建頁面（`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：全面涵蓋結束確認視窗、macOS Dock 選單、WSL/SSH 提示、裝置/Passkey 選取與彈出視窗連線安全資訊，皆支援依目前語言即時取值。
@@ -240,7 +240,7 @@ node localization_engine.js --huifu
 - **`install_win.bat` / `install_mac.command` / `install_linux.sh`**：Windows / macOS / Linux 三端各保留一份統一入口指令碼，互動選擇初始語言（簡體 / 繁體）或解除安裝還原原版。
 - **`localization_engine.js`**：核心排程引擎（環境偵測、進程釋放、簡繁差分詞典編譯、快取清除、macOS `Info.plist` 校驗與自動重新簽名）。
 - **`src/`**：模組化核心原始碼
-  - `preload_runtime.js`：前端 DOM 隔離、三語即時熱切換引擎與「設定 → 應用程式設定」控制卡片。
+  - `preload_runtime.js`：前端 DOM 隔離、三語即時熱切換引擎與「設定 → 一般」控制卡片。
   - `main_patches.js`：主處理程序狀態中心、受控 IPC 橋接、白屏熔斷器與原生選單/系統匣/彈出視窗熱重新整理補丁集。
   - `net_transport.js`：零依賴跨平台網路傳輸層（支援 SOCKS5 遠端 DNS / HTTP CONNECT / 直連 / 選用鏡像級聯）。
   - `asar_patcher.js`：零依賴純 Node.js 二進位 ASAR 讀取、補丁寫入與完整性校驗器。

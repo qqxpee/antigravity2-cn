@@ -25,9 +25,9 @@
 
 ## 📸 效果预览
 
-安装完成后，打开客户端 **「设置 → 应用设置」**，即可直接看到原生融合的 **「汉化与语言 (Antigravity CN)」** 控制面板：
+安装完成后，打开客户端 **「设置 → 通用常规」**，即可直接看到原生融合的 **「汉化与语言 (Antigravity CN)」** 控制面板：
 
-![设置 -> 应用设置 -> 汉化与语言控制面板](./showimg/menu.png)
+![设置 -> 通用常规 -> 汉化与语言控制面板](./showimg/menu.png)
 
 - **界面语言 0 秒热切换**：一键在 `简体中文` / `繁體中文` / `English (Original)` 间无缝切换，无需重启，同步联动主界面、Sidecar 伴生面板、顶部菜单与托盘。
 - **汉化包更新策略与在线自更新**：默认 **仅手动检查（零后台静默联网）**，也可按需一键检查更新或设为随客户端自动联动更新；自动复用代理通道并保护本地配置。
@@ -36,7 +36,7 @@
 
 ## ✨ 核心特性
 
-- **设置内 0 秒三语实时热切换**：单次安装同时内置简体中文、台湾标准繁体中文与原版英文，后续随时在客户端 **「设置 → 应用设置」** 中免重启瞬时切换，无需反复重跑安装脚本。
+- **设置内 0 秒三语实时热切换**：单次安装同时内置简体中文、台湾标准繁体中文与原版英文，后续随时在客户端 **「设置 → 通用常规」** 中免重启瞬时切换，无需反复重跑安装脚本。
 - **三端极简统一入口**：Windows (`install_win.bat`)、macOS (`install_mac.command`)、Linux (`install_linux.sh`) 各仅保留 1 份统一入口脚本，交互选择初始语言（简 / 繁）或一键卸载还原原版。
 - **内置零依赖在线自更新 & 原子回滚**：纯 Node.js 原生传输层，自动支持 `proxy_config` / 环境变量 / Windows 与 macOS 系统代理的 SOCKS5（强制远程 DNS 防泄漏）、HTTP CONNECT、直连及可选镜像级联；更新前强制 SHA-256 校验与语法预检，保留 `.backup_prev/` 支持一键回滚，严格跳过 `proxy_config/` 与个人偏好文件。
 - **全量深度汉化 + 严格内容隔离**：覆盖主界面、悬浮提示 (Tooltip)、Sidecar 伴生面板（含 Swarm 与 `plugin://` 子框架）、顶部菜单、托盘与原生右键菜单、主进程原生弹窗（退出确认、WSL/SSH 提示、设备与 Passkey 选择等）、更新弹窗及加载页；通过 `WeakMap` / `WeakSet` 与 Shadow DOM 穿透严格隔离代码编辑器、终端与正文，绝不误伤代码。
@@ -74,7 +74,7 @@
 
 3. 按交互提示选择操作与初始语言：
    - `[1]` 安装简体中文（推荐） / `[2]` 安裝繁體中文 / `[3]` 卸载汉化，还原官方原版英文。
-4. 完成后重新启动 Antigravity 即可生效；**以后切语言、检查汉化包更新，全部直接在客户端「设置 → 应用设置」里操作即可！**
+4. 完成后重新启动 Antigravity 即可生效；**以后切语言、检查汉化包更新，全部直接在客户端「设置 → 通用常规」里操作即可！**
 
 > [!TIP]
 > **Windows 防官方自动更新覆盖小技巧**：安装汉化时已自动在 `updater.js` 注入轻量更新自愈钩子，官方自动更新后会自动重注汉化；如需手动作为自检启动命令，也可运行 `node scripts/ensure_localized.js --fix --launch`。
@@ -137,7 +137,7 @@ node localization_engine.js --huifu
 <details>
 <summary><b>4. 如何切换简体 / 繁体 / 英文，或彻底卸载还原官方原版？</b></summary>
 
-- **日常切换语言（免重启）**：直接打开客户端 **「设置 → 应用设置」** 中的 **「汉化与语言 (Antigravity CN)」** 卡片，一键 0 秒切换 `简体中文` / `繁體中文` / `English (Original)`。
+- **日常切换语言（免重启）**：直接打开客户端 **「设置 → 通用常规」** 中的 **「汉化与语言 (Antigravity CN)」** 卡片，一键 0 秒切换 `简体中文` / `繁體中文` / `English (Original)`。
 - **彻底卸载还原官方原版**：再次运行对应平台的统一脚本（`install_win.bat` / `install_mac.command` / `./install_linux.sh`），选择 **`[3] 卸载汉化，还原官方原版英文`**（或直接运行 `node localization_engine.js --huifu`）。
 
 </details>
@@ -231,7 +231,7 @@ node localization_engine.js --huifu
 1. **自动释放锁与多级缓存清理**：运行前自动探测并安全关闭 Antigravity 进程；注入完成后递归清理 `Antigravity` / `Antigravity IDE` 顶层及 `Partitions/hub-browser-*` 等分区下的 `Cache`、`Code Cache`、`GPUCache` 字节码缓存。
 2. **安全备份与事务保护**：首次运行创建原始 `app.asar.bak` 备份；构建候选包并逐文件通过 `node --check` 与完整性校验后才原子替换，支持随时无损还原。
 3. **精准注入点**：
-   - `preload.js`：采用 `WeakMap` / `WeakSet` 精准节点追踪与 Shadow DOM 穿透，内置 `SC + TW Diff` 紧凑词典与 O(1) 语言切换引擎，在严格隔离代码编辑器、终端与消息正文的前提下动态汉化 UI，并将「汉化与语言」控制卡片原生融入「设置 → 应用设置」；IPC 仅驻留 Preload 私有闭包，不向页面 `window` 暴露特权接口。
+   - `preload.js`：采用 `WeakMap` / `WeakSet` 精准节点追踪与 Shadow DOM 穿透，内置 `SC + TW Diff` 紧凑词典与 O(1) 语言切换引擎，在严格隔离代码编辑器、终端与消息正文的前提下动态汉化 UI，并将「汉化与语言」控制卡片原生融入「设置 → 通用常规」；IPC 仅驻留 Preload 私有闭包，不向页面 `window` 暴露特权接口。
    - `utils.js`：在主窗口加载并校验目标来源后，向 Sidecar 伴生面板子框架（`http(s)://` 与 `plugin://`）注入动态汉化运行时并广播语言切换事件。
    - `main.js` / `menu.js` / `tray.js` / `updater.js` / `loadingOverlay.js`：内置主进程状态中心（`__agCnMain`）、白名单受控 IPC 桥接、启动健康探测与白屏熔断器、系统级标题栏菜单/托盘热刷新、启动加载页及 Windows 更新自愈钩子。
    - 主进程原生弹窗与内置页（`ipcHandlers.js`、`remoteManager.js`、`sshPrompts.js`、`deviceChooser.js`、`webauthn.js`、`webviewPopupSecurity.js`、`provisionSplash.js`）：全面覆盖退出确认框、macOS Dock 菜单、WSL/SSH 提示、设备/Passkey 选择与弹窗连接安全信息，均支持按当前语言实时取值。
@@ -240,7 +240,7 @@ node localization_engine.js --huifu
 - **`install_win.bat` / `install_mac.command` / `install_linux.sh`**：Windows / macOS / Linux 三端各保留一份统一入口脚本，交互选择初始语言（简体 / 繁体）或卸载还原原版。
 - **`localization_engine.js`**：核心调度引擎（环境探测、进程释放、简繁差分词典编译、缓存清理、macOS `Info.plist` 校验与重签名）。
 - **`src/`**：模块化核心源码
-  - `preload_runtime.js`：前端 DOM 隔离、三语 0 秒热切换引擎与「设置 → 应用设置」控制卡片。
+  - `preload_runtime.js`：前端 DOM 隔离、三语 0 秒热切换引擎与「设置 → 通用常规」控制卡片。
   - `main_patches.js`：主进程状态中心、受控 IPC 桥接、白屏熔断器与原生菜单/托盘/弹窗热刷新补丁集。
   - `net_transport.js`：零依赖跨平台网络传输层（支持 SOCKS5 远程 DNS / HTTP CONNECT / 直连 / 可选镜像级联）。
   - `asar_patcher.js`：零依赖纯 Node.js 二进制 ASAR 读取、补丁写入与完整性校验器。
