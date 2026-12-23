@@ -57,5 +57,15 @@
   "New conversation each run": "每次執行建立新對話",
   "Same conversation each run": "每次執行使用同一對話",
   "No command.": "無指令。",
-  "Runs in": "執行於"
+  "Runs in": "執行於",
+  "Ask the agent to view, update, or delete saved memories.": "讓代理檢視、更新或刪除已儲存的記憶。",
+  "Browser tools are disabled in the Gemini app.": "Gemini 應用程式中已停用瀏覽器工具。",
+  "Browser tools are disabled in this conversation.": "此對話中已停用瀏覽器工具。",
+  "Browser tools are not available in the Gemini app.": "Gemini 應用程式中無法使用瀏覽器工具。",
+  "Browser tools aren't available in this conversation.": "此對話中無法使用瀏覽器工具。",
+  "Cancel active turn and send now": "取消目前輪次並立即傳送",
+  "More send options": "更多傳送選項",
+  "Send after current turn finishes": "在目前輪次結束後傳送",
+  "Stop all": "全部停止",
+  "Upload skill": "上傳技能"
 }

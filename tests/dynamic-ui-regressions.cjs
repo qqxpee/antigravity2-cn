@@ -673,3 +673,180 @@ test('Translates PR #80 marketplace plugins, additional UI strings, and ordered 
         }
     }
 });
+
+test('Translates marketplaces, remote permissions, badge colors, split-JSX deletes, and quota overage rules in SC and TC', async (t) => {
+    const html = [
+        '<div id="main">',
+        '  <div data-testid="auto-locale-butter-bar"><span>Display language was automatically set to Chinese based on your system settings.</span><button id="butter-revert">Revert</button></div>',
+        '  <div id="appearance-notification-badge-color" data-testid="sidebar-notification-badge-color-setting-row">',
+        '    <span>Notification badge</span>',
+        '    <span id="badge-red">Red</span><span id="badge-amber">Amber</span><span id="badge-subtle">Subtle</span>',
+        '  </div>',
+        '  <div role="listbox"><div role="option" id="lb-accent">Accent</div><div role="option" id="lb-amber">Amber</div><div role="option" id="lb-subtle">Subtle</div></div>',
+        '  <nav><span id="nav-devices">Devices</span><span id="nav-memory">Memory</span></nav>',
+        '  <section id="memory"><h2 id="mem-h2">Memory</h2><span id="mem-summary">Summary</span><span id="mem-prefs">Preferences</span></section>',
+        '  <div><h1 id="mp-h1">Marketplaces</h1><div><span>Added by you</span><span id="mp-synced">Synced</span></div></div>',
+        '  <div data-tooltip-id="tip"><span id="tag-policy">Policy</span></div>',
+        '  <button id="btn-auth">Authorize</button>',
+        '  <p id="mp-point">Point at a <code>marketplace.json</code> on any HTTPS server, or at a git remote that contains one.</p>',
+        '  <span id="billing-split">Billing is not enabled for your organization. Please ask your administrator to review billing in the Gemini Admin Console at <a href="https://gemini.admin.google.com/billing">https://gemini.admin.google.com/billing</a>.</span>',
+        '  <span id="auto-managed">This workspace is managed by the <strong>nightly</strong> automation and can only be deleted by deleting that automation.</span>',
+        '  <span id="perm-del-ws">Permanently delete <strong>this workspace</strong> including <strong>2 active conversations</strong>.</span>',
+        '  <span id="perm-del-proj">Permanently delete <strong>my-app</strong>.</span>',
+        '  <div id="credits-split">Keep track of your current AI Credits in the <button>Usage Tab</button>.</div>',
+        '  <span id="dyn-agent-note">Agent note (unverified): check port</span>',
+        '  <span id="dyn-allowed-host">Allowed host "*.example.com" must be an exact DNS hostname (for example, api.example.com).</span>',
+        '  <span id="dyn-wildcard-host">Wildcard host "*.example.com" is not supported. Enter exact DNS hostnames (for example, api.example.com).</span>',
+        '  <span id="dyn-audio-alt">Audio: "clip.mp3"</span>',
+        '  <span id="dyn-auth-in">Authorize in GitHub</span>',
+        '  <span id="dyn-cloud-as">Available to your cloud conversations as Work-PC</span>',
+        '  <span id="dyn-chg-perm">Change permissions on Work-PC</span>',
+        '  <span id="dyn-load-perm">Loading Work-PC permissions...</span>',
+        '  <span id="dyn-mach-perm">Work-PC Permissions</span>',
+        '  <span id="dyn-cnt-sessions">Chat sessions (5)</span>',
+        '  <span id="dyn-cnt-tools">Tools &amp; setup (8)</span>',
+        '  <span id="dyn-bring-over">Choose what to bring over from Cursor. Your existing setup won\'t be affected.</span>',
+        '  <span id="dyn-import-from">Import from Cursor</span>',
+        '  <span id="dyn-click-audio">Click to load audio from cdn.example.com</span>',
+        '  <span id="dyn-loaded-video">Loaded video from cdn.example.com</span>',
+        '  <span id="dyn-mp-err">Could not add marketplace: timeout</span>',
+        '  <span id="dyn-detected">Detected setup that can be added to Antigravity</span>',
+        '  <span id="dyn-mp-lbl">Marketplace: Official</span>',
+        '  <span id="dyn-new-ws">New Cloud Workspace</span>',
+        '  <span id="dyn-run-fail">Run of "daily-sync" failed.</span>',
+        '  <span id="dyn-sel-ws">Select workspace, current: repo (Cloud)</span>',
+        '  <span id="dyn-subagent">Subagent: explorer</span>',
+        '  <span id="dyn-synced-t">Synced 5m ago</span>',
+        '  <span id="dyn-custom-lang">Up to 100 characters (for example, Dutch (Nederlands) or concise Formal Japanese).</span>',
+        '  <span id="dyn-5hr-payg">You have hit your 5-hour limit, it will refresh in 2 hours. Contact your administrator for pay-as-you-go overages.</span>',
+        '  <span id="dyn-wk-payg">You have hit your weekly limit, it refreshes in 3 days. Contact your administrator for pay-as-you-go overages.</span>',
+        '  <span id="dyn-daily-ref">Your daily limit refreshes in 4 hours.</span>',
+        '  <span id="stat-archive">Archive Cloud Conversation</span>',
+        '  <span id="stat-resp-lang">Response Language</span>',
+        '  <span id="stat-extra-high">Extra High</span>',
+        '</div>',
+        '<div id="iso">',
+        '  <span id="iso-revert">Revert</span>',
+        '  <span id="iso-amber">Amber</span>',
+        '  <span id="iso-memory">Memory</span>',
+        '  <span id="iso-policy">Policy</span>',
+        '  <span id="iso-alt">Alt</span>',
+        '  <span id="iso-esc">Esc</span>',
+        '</div>'
+    ].join('\n');
+
+    for (const traditional of [false, true]) {
+        const dom = createDom(`<!doctype html><html><body>${html}</body></html>`);
+        t.after(() => dom.window.close());
+        const win = dom.window;
+        win.eval(loadRuntime({ traditional }));
+        await settle();
+        const doc = win.document;
+
+        // Untranslated isolation & keyboard keys
+        assert.equal(doc.getElementById('iso-revert').textContent, 'Revert');
+        assert.equal(doc.getElementById('iso-amber').textContent, 'Amber');
+        assert.equal(doc.getElementById('iso-memory').textContent, 'Memory');
+        assert.equal(doc.getElementById('iso-policy').textContent, 'Policy');
+        assert.equal(doc.getElementById('iso-alt').textContent, 'Alt');
+        assert.equal(doc.getElementById('iso-esc').textContent, 'Esc');
+
+        if (!traditional) {
+            assert.equal(doc.getElementById('butter-revert').textContent, '还原');
+            assert.equal(doc.getElementById('badge-red').textContent, '红色');
+            assert.equal(doc.getElementById('badge-amber').textContent, '琥珀色');
+            assert.equal(doc.getElementById('badge-subtle').textContent, '柔和');
+            assert.equal(doc.getElementById('lb-amber').textContent, '琥珀色');
+            assert.equal(doc.getElementById('lb-subtle').textContent, '柔和');
+            assert.equal(doc.getElementById('nav-devices').textContent, '设备');
+            assert.equal(doc.getElementById('nav-memory').textContent, '记忆');
+            assert.equal(doc.getElementById('mem-h2').textContent, '记忆');
+            assert.equal(doc.getElementById('mem-summary').textContent, '摘要');
+            assert.equal(doc.getElementById('mem-prefs').textContent, '偏好设置');
+            assert.equal(doc.getElementById('mp-h1').textContent, '市场');
+            assert.equal(doc.getElementById('mp-synced').textContent, '已同步');
+            assert.equal(doc.getElementById('tag-policy').textContent, '策略');
+            assert.equal(doc.getElementById('btn-auth').textContent, '授权');
+            assert.equal(doc.getElementById('mp-point').textContent, '指向任何 HTTPS 服务器上的 marketplace.json，或指向包含该文件的 Git 远程仓库。');
+            assert.equal(doc.getElementById('billing-split').textContent, '您的组织尚未启用计费功能。请联系管理员前往 Gemini 管理控制台查看计费设置：https://gemini.admin.google.com/billing。');
+            assert.equal(doc.getElementById('auto-managed').textContent, '此工作区由 nightly 自动化任务管理，只能通过删除该自动化任务来一并删除。');
+            assert.equal(doc.getElementById('perm-del-ws').textContent, '永久删除此工作区（包含 2 个活跃会话）。');
+            assert.equal(doc.getElementById('perm-del-proj').textContent, '永久删除my-app。');
+            assert.equal(doc.getElementById('credits-split').textContent, '您可以在此查看当前的 AI 额度：用量选项卡。');
+            assert.equal(doc.getElementById('dyn-agent-note').textContent, '智能体备注（未验证）：check port');
+            assert.equal(doc.getElementById('dyn-audio-alt').textContent, '音频：“clip.mp3”');
+            assert.equal(doc.getElementById('dyn-auth-in').textContent, '在 GitHub 中授权');
+            assert.equal(doc.getElementById('dyn-cloud-as').textContent, '在您的云端会话中显示为 Work-PC');
+            assert.equal(doc.getElementById('dyn-chg-perm').textContent, '更改 Work-PC 的权限');
+            assert.equal(doc.getElementById('dyn-load-perm').textContent, '正在加载 Work-PC 权限...');
+            assert.equal(doc.getElementById('dyn-mach-perm').textContent, 'Work-PC 权限');
+            assert.equal(doc.getElementById('dyn-cnt-sessions').textContent, '聊天会话 (5)');
+            assert.equal(doc.getElementById('dyn-cnt-tools').textContent, '工具与设置 (8)');
+            assert.equal(doc.getElementById('dyn-import-from').textContent, '从 Cursor 导入');
+            assert.equal(doc.getElementById('dyn-click-audio').textContent, '点击以从 cdn.example.com 加载音频');
+            assert.equal(doc.getElementById('dyn-loaded-video').textContent, '已从 cdn.example.com 加载视频');
+            assert.equal(doc.getElementById('dyn-mp-err').textContent, '无法添加市场：timeout');
+            assert.equal(doc.getElementById('dyn-detected').textContent, '检测到可添加到 Antigravity 的设置');
+            assert.equal(doc.getElementById('dyn-mp-lbl').textContent, '市场：Official');
+            assert.equal(doc.getElementById('dyn-new-ws').textContent, '新建云端工作区');
+            assert.equal(doc.getElementById('dyn-run-fail').textContent, '“daily-sync”运行失败。');
+            assert.equal(doc.getElementById('dyn-sel-ws').textContent, '选择工作区，当前：repo (Cloud)');
+            assert.equal(doc.getElementById('dyn-subagent').textContent, '子代理：explorer');
+            assert.equal(doc.getElementById('dyn-synced-t').textContent, '已同步 5m ago');
+            assert.equal(doc.getElementById('dyn-custom-lang').textContent, '最多 100 个字符（例如：Dutch (Nederlands) 或“简洁正式日语”）。');
+            assert.equal(doc.getElementById('dyn-5hr-payg').textContent, '您已达到 5 小时限制，将于 2 小时 后刷新。请联系您的管理员获取按需超额用量。');
+            assert.equal(doc.getElementById('dyn-wk-payg').textContent, '您已达到每周额度限制，将于 3 天 后刷新。请联系您的管理员获取按需超额用量。');
+            assert.equal(doc.getElementById('dyn-daily-ref').textContent, '您的每日限额将于 4 小时 后刷新。');
+            assert.equal(doc.getElementById('stat-archive').textContent, '归档云端会话');
+            assert.equal(doc.getElementById('stat-resp-lang').textContent, '回复语言');
+            assert.equal(doc.getElementById('stat-extra-high').textContent, 'Extra High');
+        } else {
+            assert.equal(doc.getElementById('butter-revert').textContent, '還原');
+            assert.equal(doc.getElementById('badge-red').textContent, '紅色');
+            assert.equal(doc.getElementById('badge-amber').textContent, '琥珀色');
+            assert.equal(doc.getElementById('badge-subtle').textContent, '柔和');
+            assert.equal(doc.getElementById('nav-devices').textContent, '裝置');
+            assert.equal(doc.getElementById('nav-memory').textContent, '記憶');
+            assert.equal(doc.getElementById('mem-h2').textContent, '記憶');
+            assert.equal(doc.getElementById('mem-summary').textContent, '摘要');
+            assert.equal(doc.getElementById('mem-prefs').textContent, '偏好設定');
+            assert.equal(doc.getElementById('mp-h1').textContent, '市集');
+            assert.equal(doc.getElementById('mp-synced').textContent, '已同步');
+            assert.equal(doc.getElementById('tag-policy').textContent, '原則');
+            assert.equal(doc.getElementById('btn-auth').textContent, '授權');
+            assert.equal(doc.getElementById('mp-point').textContent, '指向任何 HTTPS 伺服器上的 marketplace.json，或指向包含此檔案的 Git 遠端存放庫。');
+            assert.equal(doc.getElementById('billing-split').textContent, '您的組織尚未啟用計費功能。請聯絡管理員前往 Gemini 管理主控台檢視計費設定：https://gemini.admin.google.com/billing。');
+            assert.equal(doc.getElementById('auto-managed').textContent, '此工作區由 nightly 自動化工作管理，只能透過刪除該自動化工作來一併刪除。');
+            assert.equal(doc.getElementById('perm-del-ws').textContent, '永久刪除此工作區（包含 2 個活躍對話）。');
+            assert.equal(doc.getElementById('perm-del-proj').textContent, '永久刪除my-app。');
+            assert.equal(doc.getElementById('credits-split').textContent, '您可以在此檢視目前的 AI 點數：用量分頁。');
+            assert.equal(doc.getElementById('dyn-agent-note').textContent, '代理備註（未驗證）：check port');
+            assert.equal(doc.getElementById('dyn-audio-alt').textContent, '音訊：「clip.mp3」');
+            assert.equal(doc.getElementById('dyn-auth-in').textContent, '在 GitHub 中授權');
+            assert.equal(doc.getElementById('dyn-cloud-as').textContent, '在您的雲端對話中顯示為 Work-PC');
+            assert.equal(doc.getElementById('dyn-chg-perm').textContent, '變更 Work-PC 的權限');
+            assert.equal(doc.getElementById('dyn-load-perm').textContent, '正在載入 Work-PC 權限...');
+            assert.equal(doc.getElementById('dyn-mach-perm').textContent, 'Work-PC 權限');
+            assert.equal(doc.getElementById('dyn-cnt-sessions').textContent, '聊天對話 (5)');
+            assert.equal(doc.getElementById('dyn-cnt-tools').textContent, '工具與設定 (8)');
+            assert.equal(doc.getElementById('dyn-import-from').textContent, '從 Cursor 匯入');
+            assert.equal(doc.getElementById('dyn-click-audio').textContent, '按一下以從 cdn.example.com 載入音訊');
+            assert.equal(doc.getElementById('dyn-loaded-video').textContent, '已從 cdn.example.com 載入影片');
+            assert.equal(doc.getElementById('dyn-mp-err').textContent, '無法新增市集：timeout');
+            assert.equal(doc.getElementById('dyn-detected').textContent, '偵測到可新增至 Antigravity 的設定');
+            assert.equal(doc.getElementById('dyn-mp-lbl').textContent, '市集：Official');
+            assert.equal(doc.getElementById('dyn-new-ws').textContent, '新增 雲端 工作區');
+            assert.equal(doc.getElementById('dyn-run-fail').textContent, '「daily-sync」執行失敗。');
+            assert.equal(doc.getElementById('dyn-sel-ws').textContent, '選擇工作區，目前：repo (Cloud)');
+            assert.equal(doc.getElementById('dyn-subagent').textContent, '子代理：explorer');
+            assert.equal(doc.getElementById('dyn-synced-t').textContent, '已同步 5m ago');
+            assert.equal(doc.getElementById('dyn-custom-lang').textContent, '最多 100 個字元（例如：Dutch (Nederlands) 或「簡潔正式日語」）。');
+            assert.equal(doc.getElementById('dyn-5hr-payg').textContent, '您已達到 5 小時限制，將於 2 小時 後重設。請聯絡您的管理員取得隨用隨付超額用量。');
+            assert.equal(doc.getElementById('dyn-wk-payg').textContent, '您已達到每週額度限制，將於 3 天 後重設。請聯絡您的管理員取得隨用隨付超額用量。');
+            assert.equal(doc.getElementById('dyn-daily-ref').textContent, '您的每日配額將於 4 小時 後重設。');
+            assert.equal(doc.getElementById('stat-archive').textContent, '封存雲端對話');
+            assert.equal(doc.getElementById('stat-resp-lang').textContent, '回覆語言');
+            assert.equal(doc.getElementById('stat-extra-high').textContent, 'Extra High');
+        }
+    }
+});
