@@ -5,6 +5,7 @@
 **零依賴純 Node.js 原生注入 · 用戶端設定內即時三語熱切換 · 內建零依賴線上自更新 · 獨立維護台灣標準術語**
 
 [![Version](https://img.shields.io/badge/Antigravity-v2.43.0%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Status](https://img.shields.io/badge/Status-Archived-lightgrey?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速開始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
@@ -17,6 +18,17 @@
 </div>
 
 > [!IMPORTANT]
+> **🎉 本專案已圓滿完成使命並封存停更（Archived）**
+>
+> Antigravity 官方用戶端現已正式內建多語言支援（含 **簡體中文 `zh-CN`** 與 **繁體中文 `zh-TW`**），首次啟動會依系統語言自動啟用，亦可於用戶端 **「設定 → 外觀（Appearance）→ 語言（Language）」** 中隨時切換。因此本第三方在地化存放庫已停止日常更新，並以唯讀形式封存保留，感謝所有使用者的陪伴與貢獻！
+>
+> **已安裝過本語言套件的使用者如何切回純淨官方版？**
+> - **方法 1（推薦）**：執行對應系統的 `install_*` 指令碼並選擇 **`[3]` 解除安裝中文化，還原官方原版**（或於終端機執行 `node localization_engine.js --huifu`）。
+> - **方法 2**：直接重新安裝最新版官方 Antigravity 用戶端，或將用戶端 `resources/` 資料夾下的 `app.asar.bak` 還原為 `app.asar`。
+>
+> *Notice (EN): Antigravity now natively supports Built-in Localization (`zh-CN`, `zh-TW`, etc.) under **Settings → Appearance → Language**. This repository is now archived as read-only. To restore the unmodified official client, run `node localization_engine.js --huifu` or reinstall Antigravity.*
+
+> [!NOTE]
 > **📌 尋找舊版（多指令碼靜態在地化模式）？**
 > 本專案自 **v2.38.0** 起已全面升級為 **「設定內三語即時熱切換 + 內建零依賴線上自更新 + 三端統一安裝入口」** 新架構，並作為主分支 (`main`) 長期維護。
 > 如果您偏好早期「獨立簡繁/解除安裝多個 `.bat` / `.command` 指令碼 + 單語言靜態注入」的使用方式，請前往歷史備份分支 👉 **[`legacy-classic`](https://github.com/qqxpee/antigravity2-cn/tree/legacy-classic)**（該分支僅作歷史封存備份，**不再更新維護**）。

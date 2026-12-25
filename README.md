@@ -5,6 +5,7 @@
 **零依赖纯 Node.js 原生注入 · 客户端设置内 0 秒三语热切换 · 内置零依赖在线自更新 · 一键安装与无损还原**
 
 [![Version](https://img.shields.io/badge/Antigravity-v2.43.0%2B-blue?style=flat-square)](https://antigravity.google/download)
+[![Status](https://img.shields.io/badge/Status-Archived-lightgrey?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)](#-快速开始)
 [![Tests](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/qqxpee/antigravity2-cn/actions/workflows/tests.yml)
 [![Stars](https://img.shields.io/github/stars/qqxpee/antigravity2-cn?style=flat-square&color=yellow)](https://github.com/qqxpee/antigravity2-cn/stargazers)
@@ -17,6 +18,17 @@
 </div>
 
 > [!IMPORTANT]
+> **🎉 本项目已圆满完成使命并归档停更（Archived）**
+>
+> Antigravity 官方客户端现已正式内置多语言支持（含 **简体中文 `zh-CN`** 与 **繁體中文 `zh-TW`**），首次启动会根据系统语言自动启用，也可在客户端 **「设置 → 外观（Appearance）→ 语言（Language）」** 中随时切换。因此本第三方汉化仓库已停止日常更新，并以只读形式归档保留，感谢所有用户的陪伴与贡献！
+>
+> **已安装过本汉化包的用户如何切回纯净官方版？**
+> - **方法 1（推荐）**：运行对应系统的 `install_*` 脚本选择 **`[3]` 卸载汉化，还原官方原版**（或在终端执行 `node localization_engine.js --huifu`）。
+> - **方法 2**：直接重新安装最新版官方 Antigravity 客户端，或将客户端 `resources/` 目录下的 `app.asar.bak` 还原为 `app.asar`。
+>
+> *Notice (EN): Antigravity now natively supports Built-in Localization (`zh-CN`, `zh-TW`, etc.) under **Settings → Appearance → Language**. This repository is now archived as read-only. To restore the unmodified official client, run `node localization_engine.js --huifu` or reinstall Antigravity.*
+
+> [!NOTE]
 > **📌 寻找旧版（多脚本静态汉化模式）？**
 > 本项目自 **v2.38.0** 起已全面升级为 **「设置内三语实时热切换 + 内置零依赖在线自更新 + 三端统一安装入口」** 新架构，并作为主分支 (`main`) 长期维护。
 > 如果您偏好早期「独立简繁/卸载多个 `.bat` / `.command` 脚本 + 单语言静态注入」的使用方式，请前往历史备份分支 👉 **[`legacy-classic`](https://github.com/qqxpee/antigravity2-cn/tree/legacy-classic)**（该分支仅作历史归档备份，**不再更新维护**）。
